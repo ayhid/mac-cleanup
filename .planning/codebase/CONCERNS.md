@@ -27,8 +27,7 @@ Scope note: this is a tool that moves and permanently deletes files. Safety find
 **Credential file suffixes are too narrow:**
 - Issue: Credential files are refused by suffix only for `.pem`, `.p12` and `.pfx`. `.key`, `.jks`, `.keystore`, `.env` and `id_rsa*` are not refused unless they sit under a secret folder such as `~/.ssh`.
 - Files: `scripts/maccleanup/denylist.py` (line 49 `CREDENTIAL_SUFFIXES`; line 145-146 applies it to paths; line 163 applies the credentials flag to directory contents only)
-- Impact: A `.env` or `id_rsa` file in `~/Downloads` or another personal root is eligible for quarantine, and `quarantine purge` deletes it permanently after retention. The forbidden-files policy in this repo's own agent rules names these patterns, so the tool's policy is weaker than its own documentation.
-- Fix approach: Add `.key`, `.jks`, `.keystore`, `.truststore`, `.env`, `.env.*` and `id_rsa*`, `id_ed25519*`, `id_dsa*` to the refused set in `denylist.py`, and add cases to `tests/test_apply_quarantine.py` (around line 203, `test_key_file_inside_a_personal_folder`).
+- Impact: A `.env` or `id_rsa` file in `~/Downloads` or another personal root is eligible for quarantine, and `quarantine purge` deletes it permanently after retention.- Fix approach: Add `.key`, `.jks`, `.keystore`, `.truststore`, `.env`, `.env.*` and `id_rsa*`, `id_ed25519*`, `id_dsa*` to the refused set in `denylist.py`, and add cases to `tests/test_apply_quarantine.py` (around line 203, `test_key_file_inside_a_personal_folder`).
 
 **Home-level git repository is never treated as a guard:**
 - Issue: `enclosing_repo` stops walking when it reaches home, so a `.git` at `$HOME` (a dotfiles repo) is never checked.
