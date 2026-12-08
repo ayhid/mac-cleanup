@@ -120,6 +120,15 @@ class GuardTest(HookCase):
                         "if grep -q rm notes; then echo found; fi", "time ls -la"):
             self.assertIsNone(self.denied(command), command)
 
+    def test_cd_behind_builtins_and_glued_options(self):
+        self.start_cleanup()
+        self.make(".ssh/id_ed25519")
+        os.symlink(self.path(".ssh"), self.path("keys"))
+        for command in ("command cd keys && cat id_ed25519", "builtin cd keys; cat id_ed25519",
+                        "env -Srm file", "env -iC~/.ssh cat id_ed25519",
+                        "grep -f~/.ssh/id_ed25519 notes", "tool --key=keys/../.ssh/id_ed25519"):
+            self.assertIsNotNone(self.denied(command), command)
+
     def test_file_tools(self):
         self.start_cleanup()
         self.assertIsNotNone(self.denied(tool="Read", tool_input={"file_path": "~/.ssh/config"}))
