@@ -9,6 +9,7 @@ _CHILD_ENV = {
     "HOMEBREW_NO_AUTO_UPDATE": "1",
     "HOMEBREW_NO_ANALYTICS": "1",
     "GIT_OPTIONAL_LOCKS": "0",
+    "GIT_NO_LAZY_FETCH": "1",  # a partial clone must not run its remote helper
 }
 
 

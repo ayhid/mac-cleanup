@@ -127,17 +127,50 @@ class Denylist:
 
 
 class GitGuard:
-    """Refuses paths in, or containing, a repo with work that exists nowhere else."""
+    """Refuses paths in, or containing, a repo with work that exists nowhere else.
 
-    # Repo config can name programs for git to run; switch those off.
-    _SAFE = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
+    A repository's own config can name programs for git to run, and a repo may
+    come from an untrusted download. Every git call goes through run(), which
+    switches those programs off.
+    """
+
+    _SAFE = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+             "-c", "log.showSignature=false"]
 
     def __init__(self, ctx):
         self.ctx = ctx
         self._cache = {}
+        self._overrides = {}
 
-    def _git(self, repo, *args):
-        return self.ctx.runner.run(["git", "-C", repo] + self._SAFE + list(args), timeout=120)
+    def _filter_overrides(self, repo):
+        """Options disabling filters defined by the repo, or None if that is impossible."""
+        code, out, _ = self.ctx.runner.run(
+            ["git", "-C", repo] + self._SAFE + ["config", "--show-scope", "--name-only",
+             "--includes", "--get-regexp", r"^filter\."], timeout=30)
+        if code not in (0, 1):
+            return None
+        drivers = set()
+        for line in out.splitlines():
+            scope, _, key = line.partition("\t")
+            # The user's own global filters (such as git-lfs) are trusted.
+            if scope in ("local", "worktree"):
+                drivers.add(key[len("filter."):].rsplit(".", 1)[0])
+        if any("=" in name for name in drivers):  # cannot be overridden with -c
+            return None
+        options = []
+        for name in sorted(drivers):
+            for setting in ("clean=", "smudge=", "process=", "required=false"):
+                options += ["-c", "filter.%s.%s" % (name, setting)]
+        return options
+
+    def run(self, repo, *args):
+        if repo not in self._overrides:
+            self._overrides[repo] = self._filter_overrides(repo)
+        overrides = self._overrides[repo]
+        if overrides is None:
+            return 128, "", "unsafe repository configuration"
+        return self.ctx.runner.run(
+            ["git", "-C", repo] + self._SAFE + overrides + list(args), timeout=120)
 
     def repo_state(self, repo):
         """Return None if the repo is clean and pushed, else the reason."""
@@ -147,20 +180,34 @@ class GitGuard:
 
     def _inspect(self, repo):
         checks = (
-            (("status", "--porcelain"), "has uncommitted changes"),
+            # Submodules are inspected below, each with its own protections.
+            (("status", "--porcelain", "--ignore-submodules=all"), "has uncommitted changes"),
             (("stash", "list"), "has stashed changes"),
             (("log", "HEAD", "--branches", "--not", "--remotes", "--oneline", "-n", "1", "--"),
              "has unpushed commits"),
         )
         for args, reason in checks:
-            code, out, _ = self._git(repo, *args)
+            code, out, _ = self.run(repo, *args)
             if code != 0:
                 # An empty repo has no HEAD; its status check above already ran.
-                if args[0] == "log" and self._git(repo, "rev-parse", "--verify", "HEAD")[0] != 0:
+                if args[0] == "log" and self.run(repo, "rev-parse", "--verify", "HEAD")[0] != 0:
                     continue
                 return "could not be verified with git"
             if out.strip():
                 return reason
+        return self._submodule_state(repo)
+
+    def _submodule_state(self, repo):
+        code, out, _ = self.run(repo, "ls-files", "--stage", "-z")
+        if code != 0:
+            return "could not be verified with git"
+        for record in out.split("\0"):
+            if record.startswith("160000 "):
+                module = os.path.join(repo, record.split("\t", 1)[1])
+                if os.path.lexists(os.path.join(module, ".git")):
+                    reason = self.repo_state(module)
+                    if reason:
+                        return "has a submodule that " + reason
         return None
 
     def enclosing_repo(self, path):

@@ -24,7 +24,7 @@ def _is_artifact(scan, project, name):
         return False
     if name == "dist" and scan.git.enclosing_repo(project):
         # A dist/ that git does not ignore may be hand-written or committed.
-        return scan.ctx.runner.run(["git", "-C", project, "check-ignore", "-q", "dist"])[0] == 0
+        return scan.git.run(project, "check-ignore", "-q", "dist")[0] == 0
     return True
 
 
@@ -43,7 +43,9 @@ def _newest_source(path):
 
 
 def _last_commit(scan, project):
-    code, out, _ = scan.ctx.runner.run(["git", "-C", project, "log", "-1", "--format=%ct"])
+    if not scan.git.enclosing_repo(project):
+        return 0
+    code, out, _ = scan.git.run(project, "log", "-1", "--format=%ct")
     return int(out.strip()) if code == 0 and out.strip().isdigit() else 0
 
 

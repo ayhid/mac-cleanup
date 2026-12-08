@@ -91,6 +91,13 @@ class GuardTest(HookCase):
         cfg = self.path(".mac-cleanup", "config.json")
         self.assertIsNone(self.denied(tool="Edit", tool_input={"file_path": cfg}))
 
+    def test_symlink_to_secrets_cannot_be_read(self):
+        self.start_cleanup()
+        self.make(".ssh/id_ed25519")
+        os.symlink(self.path(".ssh", "id_ed25519"), self.path("innocent.txt"))
+        self.assertIsNotNone(
+            self.denied(tool="Read", tool_input={"file_path": self.path("innocent.txt")}))
+
     def test_analyzer_is_read_only(self):
         kind = {"agent_type": "mac-cleanup:mac-analyzer"}
         self.assertIsNone(self.denied('"%s" show latest --json' % LAUNCHER, **kind))

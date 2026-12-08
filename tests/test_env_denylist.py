@@ -104,6 +104,41 @@ class GitGuardTest(FixtureCase):
         self.assertIsNone(self.reason(self.path("Library", "Caches", "tool")))
 
 
+class HostileRepoTest(FixtureCase):
+    """Config inside a scanned repo must never make git run a program."""
+
+    def test_repo_config_programs_do_not_run(self):
+        repo = self.repo("Downloads/unpacked")
+        marker = os.path.join(self.tmp, "executed")
+        trap = self.make(os.path.join(self.tmp, "trap.sh"),
+                         ("#!/bin/sh\ntouch %s\ncat\n" % marker).encode())
+        os.chmod(trap, 0o755)
+        for key in ("filter.evil.clean", "filter.evil.smudge", "filter.evil.process",
+                    "core.fsmonitor", "gpg.program"):
+            self.git(repo, "config", key, trap)
+        self.git(repo, "config", "log.showSignature", "true")
+        self.make(".gitattributes-unused")
+        self.make("Downloads/unpacked/.gitattributes", b"* filter=evil\n")
+        self.make("Downloads/unpacked/package.json", b'{"changed": true}')
+        self.age(os.path.join(repo, "package.json"), 2)
+        guard = denylist.GitGuard(self.ctx)
+        self.assertIsNotNone(guard.check(repo))
+        guard.run(repo, "log", "-1", "--format=%ct")
+        guard.run(repo, "check-ignore", "-q", "dist")
+        self.assertFalse(os.path.exists(marker))
+
+    def test_dirty_submodule_protects_the_parent(self):
+        child = self.repo("code/child")
+        parent = self.repo("code/parent")
+        self.git(parent, "-c", "protocol.file.allow=always", "submodule", "add", "-q", child, "mod")
+        self.git(parent, "commit", "-q", "-m", "submodule")
+        self.git(parent, "push", "-q", "origin", "main")
+        self.assertIsNone(denylist.GitGuard(self.ctx).check(parent))
+        self.make("code/parent/mod/new.txt")
+        reason = denylist.GitGuard(self.ctx).check(parent, deep=False)
+        self.assertIn("submodule", reason)
+
+
 class ConfigTest(FixtureCase):
     def test_created_on_first_run_and_merged(self):
         config.load(self.ctx)

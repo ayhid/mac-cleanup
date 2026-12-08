@@ -237,12 +237,13 @@ def decide(payload, ctx):
     if not path:
         return None
     path = os.path.normpath(os.path.join(cwd, os.path.expanduser(path)))
-    if deny.is_secret(path):
+    kind = deny.touches(path)  # follows symlinks
+    if kind == "secret":
         return "%s holds credentials; it is on the denylist" % path
     if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         if path == config.config_path(ctx):
             return None
-        if deny.touches(path):
+        if kind:
             return "%s is on the denylist" % path
     return None
 
