@@ -188,10 +188,11 @@ def inspect(command, cwd, deny, home, depth=0):
         # Any command run among secrets can read them by bare name.
         if rest and deny.touches(cwd) == "secret":
             return "the working directory %s is on the denylist" % cwd
+        # Long option names may be shortened (--split, --ch).
         # env can hide a command line or a directory inside an option (-S, -C), in
         # too many spellings to parse. Refuse them rather than guess.
         if wrapped and any(os.path.basename(w) == "env" for w in rest) and any(
-                re.match(r"^(--split-string|--chdir|-[A-Za-z0-9]*[SC])", w) for w in rest):
+                re.match(r"^(--[sc]|-[A-Za-z0-9]*[SC])", w) for w in rest):
             return "env -S and env -C are not allowed in a cleanup session"
         for name, args in commands:
             if name in SHELLS or name == "eval":
@@ -206,15 +207,10 @@ def inspect(command, cwd, deny, home, depth=0):
         mutates = any(name in MUTATORS or (name == "sed" and any(a.startswith("-i") for a in args))
                       for name, args in commands)
         arguments = list(rest[1:])
-        for word in rest[1:]:  # a path glued to an option, as in -f~/file
-            if not word.startswith("-"):
-                continue
-            if "=" in word:  # --key=relative/path
-                arguments.append(word.split("=", 1)[1])
-                continue
-            glued = re.search(r"(~|\$\{?HOME\}?|\.\.?/|/).*", word)
-            if glued:
-                arguments.append(glued.group(0))
+        for word in rest[1:]:  # a path glued to an option, as in -fkeys/id
+            if word.startswith("-"):
+                # Where the option ends is unknown, so try every possible tail.
+                arguments += [word[i:] for i in range(2, len(word))]
         for token in arguments + targets:
             # For a command that changes files, every plain word may name one.
             path = _resolve(token, cwd, home, bare=mutates or wrapped or token in targets)
@@ -227,9 +223,14 @@ def inspect(command, cwd, deny, home, depth=0):
         if mutates and deny.touches(cwd) and any(not a.startswith("-") for a in arguments):
             return "the working directory %s is on the denylist" % cwd
         # Follow cd, also behind `command` or `builtin`, for the segments after it.
-        for name, args in commands:
-            if name not in ("cd", "pushd"):
-                continue
+        # Only a real cd counts: in `nice echo cd /tmp` the words are just text.
+        words_left = list(rest)
+        while words_left and words_left[0] in ("command", "builtin"):
+            words_left = words_left[1:]
+            while words_left and words_left[0].startswith("-"):
+                words_left = words_left[1:]
+        if words_left and words_left[0] in ("cd", "pushd"):
+            args = words_left[1:]
             target = re.sub(r"^\$\{?HOME\}?", "~", args[-1] if args else "~")
             if re.search(r"[*?\[\]{}$`]|^~[^/]|^-$", target):
                 return "cannot tell where `cd %s` goes" % target

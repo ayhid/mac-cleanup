@@ -129,6 +129,18 @@ class GuardTest(HookCase):
                         "grep -f~/.ssh/id_ed25519 notes", "tool --key=keys/../.ssh/id_ed25519"):
             self.assertIsNotNone(self.denied(command), command)
 
+    def test_glued_paths_decoy_cd_and_short_env_options(self):
+        self.start_cleanup()
+        self.make(".ssh/id_ed25519")
+        os.symlink(self.path(".ssh"), self.path("keys"))
+        os.makedirs(self.path("Desktop"))
+        for command in ("grep -fkeys/id_ed25519 notes", "grep -f.ssh/id_ed25519 notes",
+                        "cd ~/Desktop && nice echo cd /tmp && mv notes gone",
+                        "env --split=rm file", "env --ch=.ssh cat id_ed25519"):
+            self.assertIsNotNone(self.denied(command), command)
+        for command in ("ls -la", "grep -rn TODO src", "command cd /tmp && ls"):
+            self.assertIsNone(self.denied(command), command)
+
     def test_file_tools(self):
         self.start_cleanup()
         self.assertIsNotNone(self.denied(tool="Read", tool_input={"file_path": "~/.ssh/config"}))
