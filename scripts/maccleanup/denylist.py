@@ -5,6 +5,7 @@ All comparisons are case-insensitive because APFS is by default.
 
 import fnmatch
 import os
+import re
 import unicodedata
 
 from . import config as config_mod
@@ -116,6 +117,14 @@ class Denylist:
             return "protected"
         return None
 
+    def holds_secret(self, path):
+        """True if a recursive read of path would reach credentials."""
+        for candidate in (os.path.normpath(path), os.path.realpath(path)):
+            prefix = _fold(candidate).rstrip("/") + "/"
+            if any(root.startswith(prefix) for root in self.secret):
+                return True
+        return False
+
     def _check_one(self, path):
         folded = _fold(path)
         if folded in self.never_whole:
@@ -186,12 +195,16 @@ class GitGuard:
         if code not in (0, 1):
             return None
         drivers = set()
-        for line in out.splitlines():
+        # Split on newlines only: splitlines() would also cut a driver name at a form
+        # feed or U+2028, and the override would then name the wrong filter.
+        for line in out.split("\n"):
             scope, _, key = line.partition("\t")
             # The user's own global filters (such as git-lfs) are trusted.
             if scope in ("local", "worktree"):
                 drivers.add(key[len("filter."):].rsplit(".", 1)[0])
-        if any("=" in name for name in drivers):  # cannot be overridden with -c
+        # A name that -c cannot reproduce exactly (non-UTF-8 bytes, "=", control
+        # characters) leaves that filter active, so the repo is not touched at all.
+        if any(not re.fullmatch(r"[A-Za-z0-9_.-]+", name) for name in drivers):
             return None
         options = []
         for name in sorted(drivers):

@@ -3,7 +3,7 @@
 import json
 import os
 
-from .. import plan, sizes
+from .. import commands, plan, sizes
 from .common import Skip, parse_size
 
 RAW = "Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw"
@@ -62,6 +62,9 @@ def scan(shared):
         if code == 0:
             data = json.loads(out)
             found = _usage_entries(data)
+            daemon = commands.docker_daemon(ctx)
+            for entry in found:
+                entry["meta"]["daemonId"] = daemon
         else:
             problem = "Docker daemon not reachable: %s" % err.strip()[:160]
     raw = ctx.path(RAW)

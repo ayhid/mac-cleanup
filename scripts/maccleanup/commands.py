@@ -17,6 +17,16 @@ COMMANDS = {
 }
 
 
+# These can hold data, so a group approval is never enough, whatever the plan says.
+ONE_BY_ONE = ("docker-rm-volume",)
+
+
+def docker_daemon(ctx):
+    """Identifier of the daemon docker talks to right now, or None."""
+    code, out, _ = ctx.runner.run(["docker", "info", "--format", "{{.ID}}"], timeout=60)
+    return out.strip() or None if code == 0 else None
+
+
 def argv_for(command):
     """Return the argv for a plan command, or raise ValueError."""
     name = (command or {}).get("name")

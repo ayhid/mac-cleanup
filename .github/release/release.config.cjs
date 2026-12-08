@@ -22,6 +22,7 @@ module.exports = {
         message: "chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}",
       },
     ],
-    "@semantic-release/github",
+    // No comments or labels on issues, so the job needs no access to them.
+    ["@semantic-release/github", { successCommentCondition: false, failCommentCondition: false, releasedLabels: false }],
   ],
 };

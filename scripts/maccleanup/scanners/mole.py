@@ -17,8 +17,8 @@ _SAFE_ROOT = "Library/Caches"
 
 def parse_preview(text):
     """Return (section, path, size, count) tuples from clean-list.txt."""
-    section, items = "Uncategorized", []
-    for line in text.splitlines():
+    section, items, damaged = "Uncategorized", [], set()
+    for line in text.split("\n"):
         if line.startswith("=== ") and line.endswith(" ==="):
             section = line[4:-4]
             continue
@@ -26,7 +26,10 @@ def parse_preview(text):
         if match:
             items.append((section, match.group(1), parse_size(match.group(2)),
                           int(match.group(3) or 1)))
-    return items
+        elif line.strip() and not line.startswith("#"):
+            # A file name containing a newline can forge entries; trust none here.
+            damaged.add(section)
+    return [item for item in items if item[0] not in damaged]
 
 
 def scan(shared):

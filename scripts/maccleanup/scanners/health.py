@@ -62,6 +62,9 @@ def launch_items(ctx):
                 program = data.get("Program") or (data.get("ProgramArguments") or [None])[0]
             except Exception:
                 pass
+            # A plist can hold any type here, and any text.
+            label = plan.clean_text(label, 200)
+            program = program if isinstance(program, str) else None
             missing = bool(program) and os.path.isabs(program) and not os.path.exists(program)
             items.append({"label": label, "plist": item.path, "program": program,
                           "programMissing": missing})

@@ -7,7 +7,7 @@ import shutil
 import stat
 import time
 
-from . import actionlog, sizes
+from . import actionlog, denylist, sizes
 
 _BATCH_ID = re.compile(r"^\d{8}-\d{6}(-\d+)?$")
 
@@ -125,16 +125,32 @@ def listing(ctx, retention_days, now=None):
     return batches
 
 
-def restore(ctx, batch_id, entry_ids=None):
+def _restore_problem(deny, batch_dir, item):
+    """A manifest is only a file: check both ends before moving anything."""
+    stored, original = item["stored"], item["original"]
+    inside = os.path.realpath(batch_dir) + os.sep
+    if not os.path.realpath(os.path.dirname(stored)).startswith(inside):
+        return "stored copy is outside the quarantine batch"
+    if not os.path.isabs(original) or original != os.path.normpath(original):
+        return "original path is not in plain form"
+    parent = os.path.realpath(os.path.dirname(original))
+    return deny.check(original) or deny.check(os.path.join(parent, os.path.basename(original)))
+
+
+def restore(ctx, batch_id, entry_ids=None, extra_denylist=()):
     manifest = _read_manifest(ctx, batch_id)
     batch_dir = os.path.join(root(ctx), batch_id)
+    deny = denylist.Denylist(ctx, extra_denylist)
     results = []
     for item in manifest["items"]:
         if not _held(item) or (entry_ids and item["entryId"] not in entry_ids):
             continue
         original = item["original"]
         result = {"entryId": item["entryId"], "path": original}
-        if os.path.lexists(original):
+        problem = _restore_problem(deny, batch_dir, item)
+        if problem:
+            result.update(status="skipped", reason=problem)
+        elif os.path.lexists(original):
             result.update(status="skipped", reason="something now exists at the original path")
         else:
             try:

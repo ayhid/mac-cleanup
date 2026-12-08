@@ -130,8 +130,9 @@ class RefusalTest(ApplyCase):
             apply.select(built)
 
     def test_irreversible_needs_confirmation(self):
-        built = self.build(plan.entry("dev", "v", "personal", 1, "r",
+        built = self.build(plan.entry("dev", "v", "personal", 1, "r", meta={"daemonId": "d1"},
                                       command={"name": "docker-rm-volume", "args": ["pg"]}))
+        self.runner.on("docker", "info", out="d1\n")
         self.assertEqual(self.statuses(self.run_apply(built)), ["needs-confirmation"])
         self.runner.on("docker", "volume", "rm", out="pg")
         self.assertEqual(self.statuses(self.run_apply(built, confirm_irreversible=True)), ["done"])

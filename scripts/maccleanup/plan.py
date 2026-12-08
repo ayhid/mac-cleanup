@@ -18,8 +18,15 @@ class PlanError(Exception):
     pass
 
 
+def clean_text(value, limit=800):
+    """One printable line: descriptions carry names taken from the disk."""
+    text = "".join(c if c.isprintable() else " " for c in str(value))
+    return text if len(text) <= limit else text[:limit] + "..."
+
+
 def entry(category, kind, tier, size, reason, path=None, action=None, command=None,
           reversible=None, meta=None):
+    reason = clean_text(reason)
     if action is None:
         action = "report" if tier == "report" else ("command" if command else "quarantine")
     if action == "report":
@@ -133,13 +140,19 @@ def save(ctx, plan):
         plan_id = base if number == 1 else "%s-%d" % (base, number)
         path = os.path.join(plans_dir(ctx), plan_id + ".json")
         plan["planId"] = plan_id
+        # Written aside and linked into place, so a failure leaves no half plan.
+        partial = path + ".%d.tmp" % os.getpid()
         try:
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as handle:
+                json.dump(plan, handle, indent=2)
+            os.link(partial, path)  # fails if the name is taken
         except FileExistsError:
             number += 1
             continue
-        with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as handle:
-            json.dump(plan, handle, indent=2)
+        finally:
+            if os.path.lexists(partial):
+                os.unlink(partial)
         return path
 
 

@@ -13,16 +13,25 @@ _CHILD_ENV = {
 }
 
 
+def search_path():
+    """PATH without relative entries, which would run programs from a scanned folder."""
+    return os.pathsep.join(p for p in os.environ.get("PATH", os.defpath).split(os.pathsep)
+                           if os.path.isabs(p))
+
+
 class Runner:
     """Runs external commands. Tests replace this with a fake."""
 
     def which(self, name):
-        return shutil.which(name)
+        return shutil.which(name, path=search_path())
 
     def run(self, argv, timeout=120, cwd=None):
         """Return (returncode, stdout, stderr). Never raises for a missing tool."""
         env = dict(os.environ)
         env.update(_CHILD_ENV)
+        env["PATH"] = search_path()
+        if argv[0] == "lsof":
+            env["LC_ALL"] = "en_US.UTF-8"  # else non-ASCII paths come out escaped
         if argv[0] == "git":
             # Nothing here needs a transport. This overrides any repo config, so a
             # partial clone cannot start its own ssh or helper program to fetch.

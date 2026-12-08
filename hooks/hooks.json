@@ -1,5 +1,5 @@
 {
-  "description": "Guards deletions during cleanup sessions and logs apply calls.",
+  "description": "Limits cleanup sessions to the plugin script and logs apply calls.",
   "hooks": {
     "UserPromptSubmit": [
       {
@@ -7,19 +7,19 @@
           {
             "type": "command",
             "command": "/usr/bin/python3",
-            "args": ["-E", "-B", "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py"]
+            "args": ["-I", "-B", "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py"]
           }
         ]
       }
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Glob|Grep",
+        "matcher": "Bash|Monitor|Read|Write|Edit|MultiEdit|NotebookEdit|Glob|Grep",
         "hooks": [
           {
             "type": "command",
             "command": "/usr/bin/python3",
-            "args": ["-E", "-B", "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py"]
+            "args": ["-I", "-B", "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py"]
           }
         ]
       }
@@ -31,7 +31,7 @@
           {
             "type": "command",
             "command": "/usr/bin/python3",
-            "args": ["-E", "-B", "${CLAUDE_PLUGIN_ROOT}/hooks/log_action.py"]
+            "args": ["-I", "-B", "${CLAUDE_PLUGIN_ROOT}/hooks/log_action.py"]
           }
         ]
       }

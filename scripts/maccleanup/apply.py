@@ -67,6 +67,14 @@ class _Applier:
     def refusal(self, entry, approved_paths):
         """Why this path entry must not be acted on now, or None."""
         path = entry.get("path")
+        # "link/../x" reads as one place and opens another.
+        if not path or not os.path.isabs(path) or path != os.path.normpath(path):
+            return "path is not in plain form"
+        reason = self.deny.check(path)
+        if reason:
+            return reason
+        # From here on, judge where the file really is.
+        path = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
         reason = self.deny.check(path)
         if reason:
             return reason
@@ -119,6 +127,12 @@ class _Applier:
 
     def command(self, entry, dry_run):
         argv = commands.argv_for(entry["command"])
+        if argv[0] == "docker":
+            # The context or DOCKER_HOST may have changed to another daemon.
+            scanned = entry["meta"].get("daemonId")
+            if not scanned or commands.docker_daemon(self.ctx) != scanned:
+                return {"status": "skipped",
+                        "reason": "Docker now points at a different daemon; rescan"}
         if dry_run:
             return {"status": "would-run", "command": argv}
         code, out, err = self.ctx.runner.run(argv, timeout=1800)
@@ -156,7 +170,11 @@ def apply(ctx, cfg, plan, entry_ids=(), groups=(), confirm_irreversible=False, d
         try:
             if entry["action"] == "report":
                 outcome = {"status": "skipped", "reason": "report only; never applied"}
-            elif not entry["reversible"] and not confirm_irreversible:
+            elif (entry["action"] == "command" and entry["id"] not in entry_ids
+                  and (entry.get("command") or {}).get("name") in commands.ONE_BY_ONE):
+                outcome = {"status": "skipped", "reason": "approve this one with --entry"}
+            elif ((entry["action"] == "command" or not entry["reversible"])
+                  and not confirm_irreversible):
                 outcome = {"status": "needs-confirmation",
                            "reason": "cannot be undone; pass --confirm-irreversible"}
             elif entry["action"] == "command":

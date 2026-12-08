@@ -4,16 +4,19 @@ apply.py writes one line per file; this adds which tool call asked for it.
 """
 
 import json
+import os
 import sys
 
-from guard import context, launcher_args
-from maccleanup import actionlog
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from guard import context, launcher_args  # noqa: E402
+from maccleanup import actionlog  # noqa: E402
 
 
 def main():
     payload = json.load(sys.stdin)
     command = (payload.get("tool_input") or {}).get("command") or ""
-    args = launcher_args(command, payload.get("cwd") or ".")
+    args = launcher_args(command)
     if not args or "--dry-run" in args:
         return 0
     changed = args[0] == "apply" or (

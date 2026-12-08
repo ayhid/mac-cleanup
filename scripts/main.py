@@ -1,5 +1,8 @@
+import os
 import sys
 
-from maccleanup.cli import main
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from maccleanup.cli import main  # noqa: E402
 
 sys.exit(main(sys.argv[1:]))

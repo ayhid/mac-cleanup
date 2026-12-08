@@ -54,13 +54,17 @@ If [Mole](https://github.com/tw93/Mole) is installed, only `mo clean --dry-run` 
 
 **Never touched:** `~/Documents`, `~/Desktop`, `~/Pictures`, `~/Music`, photo and music libraries, iCloud Drive and other cloud folders, Mail, Messages, `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.kube`, keychains, password manager data, `.pem`/`.p12`/`.pfx` files in your own folders, `/System`, and any git repo with uncommitted, stashed or unpushed work. A folder is also refused if moving it would take a bare repository, a repo with linked worktrees, or git-ignored files that are not build output.
 
-### The deletion guard
+### The command guard
 
-In a session where you have run a mac-cleanup command, and always for the `mac-analyzer` agent, a hook blocks `rm`, `sudo`, `find -delete`, Docker prune and remove, and changes to denylisted paths. Other sessions are not affected unless you set `"guard": "always"`. It is a guardrail against mistakes, **not a sandbox**: matching command text cannot catch every way to delete a file.
+In a session where you have run a mac-cleanup command, and always for the `mac-analyzer` agent, a hook restricts what Claude can do:
 
-### Media offload
+- The shell (`Bash` and `Monitor`) runs **only the plugin's script**, one call at a time. No pipes, chaining or other programs.
+- Applying a plan, restoring and purging **always ask you to confirm**.
+- Writing a file asks you first. Denylisted paths cannot be written, and credential folders cannot be read or searched.
 
-Ebooks, manga and 3D files are renamed (lowercase, no spaces), copied to your NAS, and verified by SHA-256, on the server too if SSH is configured. Only then is the original quarantined. If the NAS is not mounted, nothing happens and it is reported. Without SSH, the check reads the copy back through the network share, which may be answered from the Mac's own cache.
+To run something else, type it yourself with a leading `!`, or start a new session. The restriction lasts 12 hours after the last mac-cleanup command. Other sessions are not affected unless you set `"guard": "always"`, which restricts every session this way.
+
+The guard does not cover MCP servers or other plugins' tools.
 
 ## Configuration
 
@@ -83,7 +87,7 @@ Ebooks, manga and 3D files are renamed (lowercase, no spaces), copied to your NA
 | `nas.ssh.host`, `nas.ssh.remotePath` | `null` | Server-side hash check (key authentication) |
 | `healthLogPath` | `null` | Read-only JSONL log for the growth trend (`ts`, `disk.used_gb` or `disk.usedBytes`) |
 | `mole` | `"auto"` | `"off"` ignores Mole |
-| `guard` | `"cleanup-sessions"` | `"always"` guards every session |
+| `guard` | `"cleanup-sessions"` | `"always"` restricts the shell in every session |
 
 macOS may ask for permission to read other apps' data or to list login items. Declining only skips those checks.
 

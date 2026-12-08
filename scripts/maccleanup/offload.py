@@ -36,7 +36,9 @@ def _free_name(target, digest):
     stem, ext = os.path.splitext(target)
     candidate, number = target, 1
     while os.path.lexists(candidate):
-        if os.path.isfile(candidate) and sizes.sha256(candidate) == digest:
+        # A link is never "already copied": it may point back at the original.
+        if (os.path.isfile(candidate) and not os.path.islink(candidate)
+                and sizes.sha256(candidate) == digest):
             return candidate, True
         number += 1
         candidate = "%s-%d%s" % (stem, number, ext)
@@ -76,12 +78,20 @@ def copy_verified(ctx, cfg, entry, plan_id, mounted=is_mounted):
     if shutil.disk_usage(mount).free < before.st_size + 10**8:
         raise OffloadError("not enough free space on the NAS")
     digest = sizes.sha256(source)
-    target, copied = _free_name(_target(mount, entry["meta"]["target"]), digest)
+    target = _target(mount, entry["meta"]["target"])
+    # Folders on a share can be links that lead back onto this Mac.
+    if not os.path.realpath(os.path.dirname(target)).startswith(
+            os.path.realpath(mount).rstrip("/") + "/"):
+        raise OffloadError("target folder leads outside the NAS")
+    target, copied = _free_name(target, digest)
     if not copied:
         part = target + ".part"
         try:
             os.makedirs(os.path.dirname(target), exist_ok=True)
-            with open(source, "rb") as src, open(part, "wb") as dst:
+            if os.path.lexists(part):
+                os.unlink(part)  # removes a planted link itself, not what it points to
+            fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+            with open(source, "rb") as src, os.fdopen(fd, "wb") as dst:
                 shutil.copyfileobj(src, dst, 1 << 20)
                 dst.flush()
                 os.fsync(dst.fileno())
