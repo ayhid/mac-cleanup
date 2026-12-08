@@ -87,6 +87,21 @@ Ebooks, manga and 3D files are renamed (lowercase, no spaces), copied to your NA
 
 macOS may ask for permission to read other apps' data or to list login items. Declining only skips those checks.
 
+## Releases
+
+[semantic-release](https://github.com/semantic-release/semantic-release) publishes from GitHub Actions after the tests pass on both architectures. It sets `version` in `plugin.json`, tags `vX.Y.Z` and creates the GitHub release.
+
+| Branch | Publishes | Install |
+|---|---|---|
+| `main` | stable releases, listed in `CHANGELOG.md` | `/plugin marketplace add ayhid/mac-cleanup` |
+| `alpha` | prereleases such as `0.2.0-alpha.1` | `/plugin marketplace add ayhid/mac-cleanup#alpha` |
+
+Both channels use the same marketplace name, so remove one before adding the other.
+
+The commit message decides the version: `fix:` is a patch, `feat:` a minor, and a `BREAKING CHANGE:` footer a major (which takes `0.x` to `1.0.0`). Other types, such as `docs:` or `ci:`, release nothing.
+
+Work on `alpha`, then merge it into `main` with a merge commit, not a squash, so the commits and tags stay in the history. After a stable release, merge `main` back into `alpha`.
+
 ## Uninstall
 
 ```

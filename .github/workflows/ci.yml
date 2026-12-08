@@ -33,3 +33,33 @@ jobs:
         run: |
           npm install -g @anthropic-ai/claude-code
           claude plugin validate .
+
+  release:
+    needs: test
+    if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'alpha')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Without an earlier tag, semantic-release would start at 1.0.0.
+      - name: Require the starting tag
+        run: git tag --list 'v*' | grep -q . || { echo "Push the v0.1.0 tag, then rerun."; exit 1; }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install release tools
+        working-directory: .github/release
+        run: corepack enable && yarn install --immutable
+      - name: Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: .github/release/node_modules/.bin/semantic-release --extends ./.github/release/release.config.cjs

@@ -1,6 +1,6 @@
 # Changelog
 
-This project follows [Semantic Versioning](https://semver.org/). Each release bumps `version` in `.claude-plugin/plugin.json` and is tagged `vX.Y.Z`.
+Releases follow [Semantic Versioning](https://semver.org/) and are generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
 ## 0.1.0
 

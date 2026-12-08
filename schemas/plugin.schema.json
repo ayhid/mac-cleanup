@@ -4,7 +4,7 @@
   "properties": {
     "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
     "description": { "type": "string" },
-    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.]+)?$" },
     "author": { "type": "object", "required": ["name"] },
     "homepage": { "type": "string", "pattern": "^https://" },
     "repository": { "type": "string", "pattern": "^https://" },
