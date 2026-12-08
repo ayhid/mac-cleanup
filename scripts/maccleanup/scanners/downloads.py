@@ -23,13 +23,28 @@ def file_type(name):
     return next((kind for kind, exts in TYPES.items() if ext in exts), "other")
 
 
+def may_be_personal(path):
+    """A disc image of someone's own data: any .iso, or an encrypted .dmg."""
+    if path.lower().endswith(".iso"):
+        return True
+    try:
+        if path.lower().endswith(".dmg") and not sizes.is_dataless(os.lstat(path)):
+            with open(path, "rb") as handle:
+                return handle.read(8) == b"encrcdsa"
+    except OSError:
+        return True
+    return False
+
+
 def zipped_installed_app(shared, path):
     """Name of the installed app a zip contains, or None."""
     try:
         if sizes.is_dataless(os.lstat(path)):
             return None
         with zipfile.ZipFile(path) as archive:
-            names = {n.split("/", 1)[0] for n in archive.namelist() if ".app/" in n}
+            names = {n.split("/", 1)[0] for n in archive.namelist()} - {"__MACOSX"}
+        if len(names) != 1:  # anything beside the app may be the user's own
+            return None
     except (OSError, zipfile.BadZipFile):
         return None
     for name in sorted(names):
@@ -63,6 +78,7 @@ def scan(shared):
             continue
         if shared.git.check(item.path):
             continue
-        tier = "review" if entry_kind == "installer" else "personal"
+        installer = entry_kind == "installer" and not may_be_personal(item.path)
+        tier = "review" if installer else "personal"
         shared.add(found, "personal", entry_kind, tier, item.path, reason, size=size, meta=meta)
     return found

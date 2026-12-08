@@ -3,9 +3,10 @@
 import json
 import os
 import re
+import stat
 import time
 
-from . import actionlog
+from . import actionlog, sizes
 
 SCHEMA_VERSION = 1
 CATEGORIES = ("dev", "system", "personal", "health")
@@ -31,6 +32,10 @@ def entry(category, kind, tier, size, reason, path=None, action=None, command=No
             st = os.lstat(path)
             fingerprint = {"dev": st.st_dev, "inode": st.st_ino, "mtime": st.st_mtime,
                            "size": st.st_size}
+            # A folder's own mtime misses edits further down.
+            if stat.S_ISDIR(st.st_mode) and tier != "safe":
+                _, newest, files = sizes.last_stats(path)
+                fingerprint.update(newest=newest, files=files)
         except OSError:
             pass
     return {
@@ -61,6 +66,9 @@ def dedupe(entries):
         path = item["path"]
         if path and item["action"] != "report":
             folded = path.casefold()
+            kept_copy = (item["meta"].get("keeper") or "").casefold()
+            if kept_copy and (kept_copy in claimed or any(a in claimed for a in _ancestors(kept_copy))):
+                continue
             if folded in claimed or folded in below or any(a in claimed for a in _ancestors(folded)):
                 continue
             reserved = [folded]

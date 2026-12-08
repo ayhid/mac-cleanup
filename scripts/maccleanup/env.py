@@ -23,6 +23,10 @@ class Runner:
         """Return (returncode, stdout, stderr). Never raises for a missing tool."""
         env = dict(os.environ)
         env.update(_CHILD_ENV)
+        if argv[0] == "git":
+            # Nothing here needs a transport. This overrides any repo config, so a
+            # partial clone cannot start its own ssh or helper program to fetch.
+            env["GIT_ALLOW_PROTOCOL"] = "none"
         try:
             proc = subprocess.run(
                 argv,

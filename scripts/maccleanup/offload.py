@@ -66,6 +66,9 @@ def copy_verified(ctx, cfg, entry, plan_id, mounted=is_mounted):
     mount = config_mod.expand(ctx, nas["mountPath"])
     if not mounted(ctx, mount):
         raise OffloadError("NAS is not mounted at %s" % mount)
+    ssh = nas.get("ssh") or {}
+    if bool(ssh.get("host")) != bool(ssh.get("remotePath")):
+        raise OffloadError("nas.ssh needs both host and remotePath, or neither")
     source = entry["path"]
     before = os.lstat(source)
     if sizes.is_dataless(before):
@@ -90,12 +93,12 @@ def copy_verified(ctx, cfg, entry, plan_id, mounted=is_mounted):
         finally:
             if os.path.lexists(part):
                 os.unlink(part)
-    ssh = nas.get("ssh") or {}
-    if ssh.get("host") and ssh.get("remotePath"):
+    checked = bool(ssh.get("host"))
+    if checked:
         _verify_over_ssh(ctx, ssh, os.path.relpath(target, mount), digest)
     after = os.lstat(source)
     if (after.st_size, after.st_mtime) != (before.st_size, before.st_mtime):
         raise OffloadError("file changed while it was being copied")
     actionlog.append(ctx, "offload-verified", source, before.st_size, plan_id,
-                     target=target, sha256=digest, serverChecked=bool(ssh.get("host")))
+                     target=target, sha256=digest, serverChecked=checked)
     return target

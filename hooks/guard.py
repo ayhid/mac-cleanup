@@ -107,13 +107,19 @@ def segments(command):
         yield words, targets
 
 
+# Wrapper options whose value is a separate word (xargs -I {} rm {}).
+OPTIONS_WITH_VALUE = ("-I", "-J", "-L", "-n", "-P", "-s", "-E", "-R", "-S", "-u", "-d")
+
+
 def program_of(words):
     """Skip assignments and wrapper commands; return (name, remaining words)."""
     index, wrapped = 0, False
     while index < len(words):
         word = words[index]
         name = os.path.basename(word)
-        if re.match(r"^[A-Za-z_]\w*=", word) or (wrapped and re.match(r"^(-.*|\d+[smhd]?)$", word)):
+        if wrapped and word in OPTIONS_WITH_VALUE:
+            index += 2
+        elif re.match(r"^[A-Za-z_]\w*=", word) or (wrapped and re.match(r"^(-.*|\d+[smhd]?)$", word)):
             index += 1
         elif name in WRAPPERS:
             wrapped = True
@@ -156,11 +162,11 @@ def _destructive(name, args):
     return None
 
 
-def _resolve(token, cwd, home):
+def _resolve(token, cwd, home, bare=False):
     token = re.sub(r"^\$\{?HOME\}?", "~", token)
     if token == "~" or token.startswith("~/"):
         return os.path.normpath(home + token[1:])
-    if token.startswith("-") or not (token.startswith((".", "/")) or "/" in token):
+    if token.startswith("-") or not (bare or token.startswith((".", "/")) or "/" in token):
         return None
     return os.path.normpath(os.path.join(cwd, token))
 
@@ -191,8 +197,12 @@ def inspect(command, cwd, deny, home, depth=0):
         if reason:
             return "%s is only allowed through the plugin's apply script" % reason
         mutates = name in MUTATORS or (name == "sed" and any(a.startswith("-i") for a in args))
+        if name in ("cd", "pushd"):
+            cwd = _resolve(args[-1] if args else "~", cwd, home, bare=True) or cwd
+            continue
         for token in args + targets:
-            path = _resolve(token, cwd, home)
+            # For a command that changes files, every plain word may name one.
+            path = _resolve(token, cwd, home, bare=mutates or token in targets)
             if not path:
                 continue
             kind = deny.touches(path)

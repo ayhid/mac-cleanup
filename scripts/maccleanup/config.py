@@ -71,7 +71,12 @@ def load(ctx, create=True):
         raise ConfigError("cannot read %s: %s" % (path, err))
     if not isinstance(user, dict):
         raise ConfigError("%s must contain a JSON object" % path)
-    return _merge(DEFAULTS, user)
+    merged = _merge(DEFAULTS, user)
+    for value in merged["extraDenylist"]:
+        # A relative entry would silently protect nothing.
+        if not isinstance(value, str) or not (value == "~" or value.startswith(("~/", "/"))):
+            raise ConfigError("extraDenylist entries must start with / or ~/, got %r" % value)
+    return merged
 
 
 def expand(ctx, value):

@@ -83,6 +83,12 @@ class GuardTest(HookCase):
                         "cp x $HOME/Pictures/", "ls ~/Library/Keychains"):
             self.assertIn("denylist", self.denied(command) or "", command)
 
+    def test_bare_names_cd_and_xargs(self):
+        self.start_cleanup()
+        for command in ("mv Documents Trashcan", "cd ~/Desktop && mv notes gone",
+                        "ls | xargs -I {} rm {}", "ls | xargs -n 1 rm"):
+            self.assertIsNotNone(self.denied(command), command)
+
     def test_file_tools(self):
         self.start_cleanup()
         self.assertIsNotNone(self.denied(tool="Read", tool_input={"file_path": "~/.ssh/config"}))
@@ -97,6 +103,14 @@ class GuardTest(HookCase):
         os.symlink(self.path(".ssh", "id_ed25519"), self.path("innocent.txt"))
         self.assertIsNotNone(
             self.denied(tool="Read", tool_input={"file_path": self.path("innocent.txt")}))
+
+    def test_link_in_a_protected_folder_cannot_reach_secrets(self):
+        self.start_cleanup()
+        self.make(".ssh/id_ed25519")
+        os.makedirs(self.path("Documents"))
+        os.symlink(self.path(".ssh", "id_ed25519"), self.path("Documents", "key"))
+        self.assertIsNotNone(
+            self.denied(tool="Read", tool_input={"file_path": self.path("Documents", "key")}))
 
     def test_analyzer_is_read_only(self):
         kind = {"agent_type": "mac-cleanup:mac-analyzer"}

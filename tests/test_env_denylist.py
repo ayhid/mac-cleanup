@@ -104,6 +104,68 @@ class GitGuardTest(FixtureCase):
         self.assertIsNone(self.reason(self.path("Library", "Caches", "tool")))
 
 
+class HiddenWorkTest(FixtureCase):
+    def reason(self, path, **kwargs):
+        return denylist.GitGuard(self.ctx).check(path, **kwargs)
+
+    def test_untracked_hidden_by_config(self):
+        repo = self.repo("code/app")
+        self.git(repo, "config", "status.showUntrackedFiles", "no")
+        self.make("code/app/new.js")
+        self.assertIn("uncommitted", self.reason(repo))
+
+    def test_commit_only_reachable_from_a_tag(self):
+        repo = self.repo("code/app")
+        self.make("code/app/package.json", b"[1]")
+        self.git(repo, "commit", "-qam", "tagged")
+        self.git(repo, "tag", "keep")
+        self.git(repo, "reset", "-q", "--hard", "HEAD~1")
+        self.assertIn("unpushed", self.reason(repo))
+
+    def test_linked_worktree_protects_the_repo_but_not_its_build_output(self):
+        repo = self.repo("code/app")
+        self.git(repo, "worktree", "add", "-q", "--detach", self.path("code", "wt"))
+        self.make("code/app/node_modules/a.js")
+        self.assertIn("worktrees", self.reason(repo))
+        self.assertIsNone(self.reason(os.path.join(repo, "node_modules")))
+
+    def test_ignored_file_is_not_lost_with_its_repo(self):
+        repo = self.repo("Downloads/project")
+        self.make("Downloads/project/node_modules/a.js")
+        self.assertIsNone(self.reason(repo))
+        self.make("Downloads/project/.git/info/exclude", b".env\n")
+        self.make("Downloads/project/.env")
+        self.assertIn(".env", self.reason(repo))
+
+    def test_bare_repository(self):
+        bare = self.path("Downloads", "backup.git")
+        os.makedirs(bare)
+        self.git(bare, "init", "-q", "--bare")
+        self.assertIn("bare", self.reason(bare))
+        self.assertIn("bare", self.reason(os.path.join(bare, "objects")))
+        self.assertIsNone(self.reason(bare, strict=False))
+
+    def test_symlinked_documents_and_unicode_names(self):
+        os.makedirs(self.path("Sync", "Documents"))
+        os.symlink(self.path("Sync", "Documents"), self.path("Documents"))
+        deny = denylist.Denylist(self.ctx, ["~/Priv\u00e9"])
+        self.assertIsNotNone(deny.check(self.path("Sync", "Documents", "tax.mov")))
+        self.assertIsNotNone(deny.check(self.path("Prive\u0301", "x")))
+        self.assertIsNotNone(deny.check(self.path("Movies", "A.imovielibrary", "clip.mov")))
+
+    def test_unreadable_folder_is_refused(self):
+        os.makedirs(self.path("stuff", "locked"))
+        os.chmod(self.path("stuff", "locked"), 0)
+        self.addCleanup(os.chmod, self.path("stuff", "locked"), 0o700)
+        self.assertIn("read", denylist.Denylist(self.ctx).check_contents(self.path("stuff")))
+        self.assertIn("read", self.reason(self.path("stuff")))
+
+    def test_relative_extra_denylist_is_rejected(self):
+        self.make(".mac-cleanup/config.json", b'{"extraDenylist": ["Work/keep"]}')
+        with self.assertRaises(config.ConfigError):
+            config.load(self.ctx)
+
+
 class HostileRepoTest(FixtureCase):
     """Config inside a scanned repo must never make git run a program."""
 
@@ -126,6 +188,13 @@ class HostileRepoTest(FixtureCase):
         guard.run(repo, "log", "-1", "--format=%ct")
         guard.run(repo, "check-ignore", "-q", "dist")
         self.assertFalse(os.path.exists(marker))
+
+    def test_git_cannot_use_any_transport(self):
+        repo = self.repo("code/app")
+        self.git(repo, "config", "protocol.file.allow", "always")
+        code, _, err = denylist.GitGuard(self.ctx).run(repo, "ls-remote", "origin")
+        self.assertNotEqual(code, 0)
+        self.assertIn("not allowed", err)
 
     def test_dirty_submodule_protects_the_parent(self):
         child = self.repo("code/child")

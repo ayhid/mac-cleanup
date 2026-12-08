@@ -155,6 +155,57 @@ class RefusalTest(ApplyCase):
         self.assertSkipped(built, "keep")
 
 
+class LastCopyTest(ApplyCase):
+    def setUp(self):
+        super().setUp()
+        blob = b"same" * 5000
+        self.keeper = self.make("Downloads/old/report.bin", blob)
+        self.copy = self.make("Downloads/report-copy.bin", blob)
+        self.duplicate = plan.entry("personal", "duplicate", "personal", 1, "r", path=self.copy,
+                                    meta={"keeper": self.keeper})
+        self.folder = plan.entry("personal", "old-download", "personal", 2, "r",
+                                 path=self.path("Downloads", "old"))
+        self.built = plan.build(self.ctx, [], [])
+        for number, item in enumerate((self.duplicate, self.folder), 1):
+            item["id"] = "e-%04d" % number
+        self.built.update(planId="20260101-000000", entries=[self.duplicate, self.folder])
+
+    def test_duplicate_and_keepers_folder_together(self):
+        self.run_apply(self.built)
+        self.assertTrue(os.path.exists(self.copy), "one copy must stay in place")
+
+    def test_keepers_folder_in_a_later_run(self):
+        self.run_apply(self.built, entry_ids=["e-0001"])
+        result = self.run_apply(self.built, entry_ids=["e-0002"])
+        self.assertIn("only remaining copy", result["results"][0]["reason"])
+
+    def test_plan_never_offers_both(self):
+        self.assertEqual(plan.dedupe([self.folder, self.duplicate]), [self.folder])
+
+
+class DeepChangeTest(ApplyCase):
+    def test_edit_further_down_is_noticed(self):
+        self.make("Downloads/stuff/a/b/notes.txt", age_days=100)
+        built = self.build(plan.entry("personal", "old-download", "personal", 1, "r",
+                                      path=self.path("Downloads", "stuff")))
+        self.make("Downloads/stuff/a/b/new.txt")
+        result = self.run_apply(built)
+        self.assertEqual(result["results"][0]["reason"], "changed since the scan")
+
+    def test_key_file_inside_a_personal_folder(self):
+        self.make("Downloads/keys/server.pem")
+        built = self.build(plan.entry("personal", "old-download", "personal", 1, "r",
+                                      path=self.path("Downloads", "keys")))
+        self.assertIn("server.pem", self.run_apply(built)["results"][0]["reason"])
+
+    def test_unwritable_log_does_not_hide_a_move(self):
+        built = self.build(self.cache())
+        os.makedirs(actionlog.log_path(self.ctx))  # appending to a folder fails
+        result = self.run_apply(built)
+        self.assertEqual(result["results"][0]["status"], "quarantined")
+        self.assertIn("could not be written", result["results"][0]["warning"])
+
+
 class OffloadTest(ApplyCase):
     def setUp(self):
         super().setUp()
@@ -201,6 +252,11 @@ class OffloadTest(ApplyCase):
         self.cfg["nas"]["ssh"] = {"host": "nas", "remotePath": "/volume/media"}
         self.runner.on("ssh", out="%s  x\n" % sizes.sha256(self.source))
         self.assertEqual(self.statuses(self.offload()), ["quarantined"])
+
+    def test_half_configured_ssh_keeps_the_file(self):
+        self.cfg["nas"]["ssh"] = {"host": "nas", "remotePath": None}
+        self.assertIn("both", self.offload()["results"][0]["reason"])
+        self.assertTrue(os.path.exists(self.source))
 
     def test_existing_different_file_is_not_overwritten(self):
         self.make(self.target, b"other")

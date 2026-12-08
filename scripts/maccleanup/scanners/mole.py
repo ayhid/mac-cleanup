@@ -9,7 +9,7 @@ import re
 import time
 
 from .. import plan, sizes
-from .common import Skip, parse_size
+from .common import Skip, holds_state, parse_size
 
 _ITEM = re.compile(r"^(/.*?)  # (size unknown|[\d.]+\s*[KMGT]?i?B)(?:, (\d+) items)?$")
 _SAFE_ROOT = "Library/Caches"
@@ -63,6 +63,8 @@ def scan(shared):
                                     path=path, meta=meta))
             continue
         tier = "safe" if path.startswith(ctx.path(_SAFE_ROOT) + os.sep) else "review"
+        if holds_state(path):
+            tier = "personal"
         found.append(plan.entry("system", "mole", tier, size, "Mole: " + section,
                                 path=path, meta=meta))
     return found

@@ -52,7 +52,7 @@ If [Mole](https://github.com/tw93/Mole) is installed, only `mo clean --dry-run` 
 
 **Cannot be undone:** Docker removals, `brew cleanup` and simulator deletion. They need a second confirmation.
 
-**Never touched:** `~/Documents`, `~/Desktop`, `~/Pictures`, `~/Music`, photo and music libraries, iCloud Drive and other cloud folders, Mail, Messages, `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.kube`, keychains, password manager data, `.pem`/`.p12`/`.pfx` files, `/System`, and any git repo with uncommitted, stashed or unpushed work.
+**Never touched:** `~/Documents`, `~/Desktop`, `~/Pictures`, `~/Music`, photo and music libraries, iCloud Drive and other cloud folders, Mail, Messages, `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.kube`, keychains, password manager data, `.pem`/`.p12`/`.pfx` files in your own folders, `/System`, and any git repo with uncommitted, stashed or unpushed work. A folder is also refused if moving it would take a bare repository, a repo with linked worktrees, or git-ignored files that are not build output.
 
 ### The deletion guard
 
@@ -77,7 +77,7 @@ Ebooks, manga and 3D files are renamed (lowercase, no spaces), copied to your NA
 | `thresholds.quarantineRetentionDays` | 7 | Minimum time in quarantine |
 | `projectRoots` | `[]` | Code folders; empty means auto-detect under home |
 | `personalRoots` | `["~/Downloads","~/Movies"]` | Where duplicates and media are searched |
-| `extraDenylist` | `[]` | More paths never to touch |
+| `extraDenylist` | `[]` | More paths never to touch (start with `/` or `~/`) |
 | `nas.mountPath` | `null` | Mounted share, for example `/Volumes/media` |
 | `nas.targets` | `ebooks`, `mangas`, `3d` | Folder per media kind |
 | `nas.ssh.host`, `nas.ssh.remotePath` | `null` | Server-side hash check (key authentication) |

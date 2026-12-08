@@ -11,6 +11,16 @@ _UNITS = {"b": 1, "k": 10**3, "kb": 10**3, "mb": 10**6, "gb": 10**9, "tb": 10**1
           "kib": 2**10, "mib": 2**20, "gib": 2**30}
 
 
+# Caches that also keep things which cannot be rebuilt (IDE local history).
+STATEFUL_CACHES = ("library/caches/jetbrains", "library/caches/google/androidstudio")
+
+
+def holds_state(path):
+    lowered = path.lower() + "/"
+    return any("/%s" % name in lowered for name in STATEFUL_CACHES) or lowered.endswith(
+        "/library/caches/google/")
+
+
 class Skip(Exception):
     """A scanner cannot run here (missing tool, nothing configured)."""
 

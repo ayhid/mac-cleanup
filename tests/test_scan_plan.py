@@ -75,6 +75,23 @@ class IntelScanTest(FixtureCase):
         self.assertEqual(found, {"Tool.dmg": "review", "zed.zip": "review",
                                  "report.pdf": "personal"})
 
+    def test_disc_images_and_mixed_zips_are_personal(self):
+        self.make("Downloads/film.iso", age_days=40)
+        self.make("Downloads/vault.dmg", b"encrcdsa" + b"x" * 100, age_days=40)
+        os.makedirs(os.path.join(self.tmp, "Applications", "Zed.app"))
+        with zipfile.ZipFile(self.path("Downloads", "mine.zip"), "w") as archive:
+            archive.writestr("Zed.app/Contents/Info.plist", "x")
+            archive.writestr("my-notes.txt", "x")
+        self.age(self.path("Downloads", "mine.zip"), 200)
+        entries, _ = self.scan("downloads")
+        self.assertEqual({e["tier"] for e in entries}, {"personal"})
+        self.assertEqual(len(entries), 3)
+
+    def test_ide_history_cache_is_personal(self):
+        self.make("Library/Caches/JetBrains/Idea/LocalHistory/x", os.urandom(11_000_000))
+        entries, _ = self.scan("system_caches")
+        self.assertEqual(entries[0]["tier"], "personal")
+
     def test_duplicates_keep_the_copy_outside_downloads(self):
         blob = os.urandom(1_200_000)
         self.make("Downloads/film.bin", blob)

@@ -3,6 +3,7 @@
 import copy
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -75,9 +76,10 @@ class FixtureCase(unittest.TestCase):
     def git(self, repo, *args):
         base = ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
                 "-c", "commit.gpgsign=false"]
-        code, out, err = env.Runner().run(base + list(args))
-        self.assertEqual(code, 0, err)
-        return out
+        # Not env.Runner: fixtures need to push, which the tool itself never does.
+        done = subprocess.run(base + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.decode()
 
     def repo(self, relative, pushed=True):
         """A repo with one commit, optionally pushed to a local remote."""

@@ -64,7 +64,7 @@ class Batch:
                          "createdAt": time.time(), "items": []}
 
     def move(self, entry_id, path, size):
-        """Rename into the batch. The manifest is written before and after."""
+        """Rename into the batch; return a warning or None. Recorded before and after."""
         if self.manifest is None:
             self._open()
         if os.lstat(path).st_dev != os.stat(self.dir).st_dev:
@@ -82,9 +82,13 @@ class Batch:
             _write_manifest(self.dir, self.manifest)
             raise QuarantineError("could not be moved: %s" % err.strerror)
         item["state"] = "quarantined"
-        _write_manifest(self.dir, self.manifest)
-        actionlog.append(self.ctx, "quarantine", path, size, self.plan_id, batchId=self.id)
-        return item["stored"]
+        try:
+            _write_manifest(self.dir, self.manifest)
+            actionlog.append(self.ctx, "quarantine", path, size, self.plan_id, batchId=self.id)
+        except OSError as err:
+            # The file has moved. Restore still finds it through the pending entry.
+            return "moved, but the record could not be written: %s" % err
+        return None
 
 
 def _held(item):

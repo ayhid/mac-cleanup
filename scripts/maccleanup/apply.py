@@ -10,6 +10,11 @@ from . import denylist as denylist_mod
 _VOLATILE_TIERS = ("safe",)
 
 
+def _within(path, parent):
+    path, parent = (os.path.realpath(p).casefold() for p in (path, parent))
+    return path == parent or path.startswith(parent + os.sep)
+
+
 class ApplyError(Exception):
     pass
 
@@ -79,17 +84,31 @@ class _Applier:
         if entry["tier"] not in _VOLATILE_TIERS and st.st_mtime != expected["mtime"]:
             return "changed since the scan"
         if stat.S_ISDIR(st.st_mode):
-            reason = self.deny.check_contents(path)
+            personal = entry["category"] == "personal" or entry["kind"] == "app-leftover"
+            reason = self.deny.check_contents(path, credentials=personal)
             if reason:
                 return reason
-        return (self.git.check(path) or self.in_use(path)
-                or self._keeper_problem(entry, approved_paths))
+            if "files" in expected:
+                _, newest, count = sizes.tree_stats(path)
+                if (newest, count) != (expected["newest"], expected["files"]):
+                    return "changed since the scan"
+        return (self.git.check(path, strict=entry["tier"] != "safe") or self.in_use(path)
+                or self._keeper_problem(entry, approved_paths)
+                or self._holds_last_copy(path))
+
+    def _holds_last_copy(self, path):
+        """Refuse a folder holding the kept copy of a duplicate already removed."""
+        for other in self.plan["entries"]:
+            keeper = other["meta"].get("keeper")
+            if keeper and _within(keeper, path) and not os.path.lexists(other["path"]):
+                return "holds the only remaining copy of %s" % other["path"]
+        return None
 
     def _keeper_problem(self, entry, approved_paths):
         keeper = entry["meta"].get("keeper")
         if not keeper:
             return None
-        if keeper in approved_paths:
+        if any(_within(keeper, approved) for approved in approved_paths):
             return "the copy to keep is also approved for removal"
         try:
             same = os.path.isfile(keeper) and not os.path.samefile(keeper, entry["path"]) \
@@ -119,8 +138,10 @@ class _Applier:
         if entry["action"] == "offload":
             extra["target"] = offload.copy_verified(
                 self.ctx, self.cfg, entry, self.plan["planId"], mounted=self.mounted)
-        self.batch.move(entry["id"], entry["path"], entry["sizeBytes"])
-        return dict(status="quarantined", **extra)
+        warning = self.batch.move(entry["id"], entry["path"], entry["sizeBytes"])
+        if warning:
+            extra["warning"] = warning
+        return dict(status="quarantined", batch=self.batch.id, **extra)
 
 
 def apply(ctx, cfg, plan, entry_ids=(), groups=(), confirm_irreversible=False, dry_run=False,
@@ -147,8 +168,11 @@ def apply(ctx, cfg, plan, entry_ids=(), groups=(), confirm_irreversible=False, d
         except (OSError, ValueError, quarantine.QuarantineError, offload.OffloadError) as err:
             outcome = {"status": "skipped", "reason": str(err)}
         if outcome["status"] in ("skipped", "failed") and not dry_run:
-            actionlog.append(ctx, outcome["status"], entry.get("path"), entry["sizeBytes"],
-                             plan["planId"], reason=outcome.get("reason"))
+            try:
+                actionlog.append(ctx, outcome["status"], entry.get("path"), entry["sizeBytes"],
+                                 plan["planId"], reason=outcome.get("reason"))
+            except OSError as err:  # a full disk must not abort the remaining results
+                outcome["warning"] = "not logged: %s" % err
         results.append(dict(base, **outcome))
     return {"planId": plan["planId"], "batchId": applier.batch.id, "dryRun": dry_run,
             "results": results}

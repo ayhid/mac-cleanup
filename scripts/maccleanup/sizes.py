@@ -15,6 +15,14 @@ def allocated(st):
     return getattr(st, "st_blocks", 0) * 512
 
 
+_LAST = {}
+
+
+def last_stats(path):
+    """The result of the latest tree_stats for path, walking only if there is none."""
+    return _LAST[path] if path in _LAST else tree_stats(path)
+
+
 def tree_stats(path):
     """Return (reclaimable_bytes, newest_mtime, file_count) for a file or folder.
 
@@ -52,7 +60,8 @@ def tree_stats(path):
             else:
                 total += allocated(st)
     total += sum(size for seen, nlink, size in links.values() if seen >= nlink)
-    return total, newest, count
+    _LAST[path] = (total, newest, count)
+    return _LAST[path]
 
 
 def sha256(path, limit=None):
