@@ -121,7 +121,9 @@ class Denylist:
         """True if a recursive read of path would reach credentials."""
         for candidate in (os.path.normpath(path), os.path.realpath(path)):
             prefix = _fold(candidate).rstrip("/") + "/"
-            if any(root.startswith(prefix) for root in self.secret):
+            # Folders matched by name pattern (password managers) sit in these parents.
+            parents = [parent + "/" for parent in self._pattern_parents]
+            if any(root.startswith(prefix) for root in self.secret + parents):
                 return True
         return False
 

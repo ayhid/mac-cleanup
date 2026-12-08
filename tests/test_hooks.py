@@ -71,7 +71,8 @@ class GuardTest(HookCase):
 
     def test_changes_need_the_user(self):
         for args in ("apply latest --group dev:safe", "apply latest --entry=--dry-run",
-                     "quarantine purge", "quarantine --json restore x", "something-new"):
+                     "quarantine purge", "quarantine --json restore x", "quarantine restore x --dry-run",
+                     "something-new"):
             self.assertEqual(self.verdict(run(args)), "ask", args)
 
     def test_monitor_is_a_shell_too(self):
@@ -118,6 +119,9 @@ class GuardTest(HookCase):
         for tool_input in ({"pattern": "KEY"}, {"pattern": "KEY", "path": self.home},
                            {"pattern": "KEY", "path": "/"}):
             self.assertEqual(self.verdict(tool="Grep", tool_input=tool_input), "deny")
+        support = self.path("Library", "Application Support")
+        os.makedirs(os.path.join(support, "1Password"))
+        self.assertEqual(self.verdict(tool="Grep", tool_input={"path": support}), "deny")
         self.assertIsNone(self.verdict(tool="Grep", tool_input={"path": self.path("code")}))
         self.assertIsNone(self.read_file(self.path("code", "a.txt")))
 

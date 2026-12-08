@@ -137,7 +137,7 @@ def _restore_problem(deny, batch_dir, item):
     return deny.check(original) or deny.check(os.path.join(parent, os.path.basename(original)))
 
 
-def restore(ctx, batch_id, entry_ids=None, extra_denylist=()):
+def restore(ctx, batch_id, entry_ids=None, extra_denylist=(), dry_run=False):
     manifest = _read_manifest(ctx, batch_id)
     batch_dir = os.path.join(root(ctx), batch_id)
     deny = denylist.Denylist(ctx, extra_denylist)
@@ -152,6 +152,8 @@ def restore(ctx, batch_id, entry_ids=None, extra_denylist=()):
             result.update(status="skipped", reason=problem)
         elif os.path.lexists(original):
             result.update(status="skipped", reason="something now exists at the original path")
+        elif dry_run:
+            result["status"] = "would-restore"
         else:
             try:
                 os.makedirs(os.path.dirname(original), exist_ok=True)

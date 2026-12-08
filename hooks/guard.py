@@ -76,8 +76,11 @@ def changes(args):
     """False only if the launcher call certainly moves and deletes nothing."""
     if not args or args[0] in READ_ONLY:
         return False
-    if args[0] == "quarantine" and not {"restore", "purge"} & set(args):
-        return False
+    if args[0] == "quarantine":
+        if "restore" in args:  # asks even with --dry-run
+            return True
+        if "purge" not in args:
+            return False
     return "--dry-run" not in args
 
 

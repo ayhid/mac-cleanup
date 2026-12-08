@@ -168,7 +168,8 @@ def _quarantine(ctx, args):
     elif args.operation == "restore":
         if not args.batch_id:
             raise quarantine.QuarantineError("restore needs a batch id")
-        data = quarantine.restore(ctx, args.batch_id, args.entry, cfg["extraDenylist"])
+        data = quarantine.restore(ctx, args.batch_id, args.entry, cfg["extraDenylist"],
+                                  args.dry_run)
     else:
         data = quarantine.purge(ctx, days, args.batch_id, args.dry_run)
     if args.json:

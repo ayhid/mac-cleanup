@@ -59,6 +59,13 @@ class QuarantineTest(ApplyCase):
         self.run_apply(built, entry_ids=["e-0001"])
         self.assertEqual(sorted(os.listdir(self.path("Library", "Caches"))), ["b"])
 
+    def test_restore_dry_run_moves_nothing(self):
+        built = self.build(self.cache())
+        result = self.run_apply(built)
+        outcome = quarantine.restore(self.ctx, result["batchId"], dry_run=True)
+        self.assertEqual(outcome[0]["status"], "would-restore")
+        self.assertFalse(os.path.exists(built["entries"][0]["path"]))
+
     def test_restore_never_overwrites(self):
         built = self.build(self.cache())
         result = self.run_apply(built)
