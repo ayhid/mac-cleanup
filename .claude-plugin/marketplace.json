@@ -1,0 +1,12 @@
+{
+  "name": "mac-cleanup",
+  "description": "Marketplace for the mac-cleanup plugin.",
+  "owner": { "name": "Ayoub Hidri", "url": "https://github.com/ayhid" },
+  "plugins": [
+    {
+      "name": "mac-cleanup",
+      "source": "./",
+      "description": "Plan-then-confirm disk cleanup for developer Macs."
+    }
+  ]
+}

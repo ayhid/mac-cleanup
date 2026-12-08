@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "required": ["schemaVersion", "planId", "createdAt", "env", "scanners", "entries", "totals"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "planId": { "type": "string", "pattern": "^\\d{8}-\\d{6}(-\\d+)?$" },
+    "createdAt": { "type": "string" },
+    "env": { "type": "object", "required": ["arch", "macos", "brewPrefix"] },
+    "scanners": { "type": "array", "items": { "type": "object", "required": ["name", "status", "reason"] } },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "category", "kind", "tier", "action", "path", "command", "sizeBytes", "reversible", "reason", "meta", "fingerprint"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^e-\\d{4,}$" },
+          "category": { "enum": ["dev", "system", "personal", "health"] },
+          "kind": { "type": "string" },
+          "tier": { "enum": ["safe", "review", "personal", "report"] },
+          "action": { "enum": ["quarantine", "command", "offload", "report"] },
+          "path": { "type": ["string", "null"] },
+          "command": { "type": ["object", "null"] },
+          "sizeBytes": { "type": "integer" },
+          "reversible": { "type": "boolean" },
+          "reason": { "type": "string" },
+          "meta": { "type": "object" },
+          "fingerprint": { "type": ["object", "null"] }
+        }
+      }
+    },
+    "totals": { "type": "array", "items": { "type": "object", "required": ["category", "tier", "count", "sizeBytes"] } }
+  }
+}

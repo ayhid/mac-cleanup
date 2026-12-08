@@ -1,0 +1,105 @@
+# mac-cleanup
+
+A Claude Code plugin that cleans up a developer's Mac without surprises. Scripts do the scanning, sizing, moving and deleting and print JSON. Claude reads it, explains it and recommends. Nothing moves until you approve it, and what moves goes to a quarantine you can restore from.
+
+## Supported Macs
+
+Intel (`x86_64`) and Apple Silicon (`arm64`). The architecture, macOS version and Homebrew prefix are detected at run time. It needs `/usr/bin/python3` (installed with the Xcode Command Line Tools) and nothing else. Docker, Xcode, Homebrew and Mole are optional: a missing tool is reported and skipped.
+
+## Install
+
+```
+/plugin marketplace add ayhid/mac-cleanup
+/plugin install mac-cleanup@mac-cleanup
+```
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/mac-cleanup:scan [dev\|system\|personal\|health]` | Writes a plan and shows a summary. Changes nothing else. |
+| `/mac-cleanup:clean <plan-id\|latest>` | Walks through the plan, asks for approval, applies approved entries. |
+| `/mac-cleanup:report` | Disk usage, purgeable space, snapshots, growth, login and background items. |
+| `/mac-cleanup:quarantine [list\|restore\|purge]` | Manages quarantined files. |
+
+The same script works from a terminal: `scripts/mac-cleanup --help`. Every scan accepts `--json`, `--dry-run` (write no plan) and `--scanner <name>`.
+
+## What it looks at
+
+- **Dev:** `node_modules`, `target/`, `.venv`, `.next/`, `dist/`, `.turbo/` in stale projects; npm, Yarn, pnpm, bun, pip and Cargo caches; `brew cleanup -n`; Docker leftovers and `Docker.raw`; Xcode DerivedData, Archives, simulators and runtimes.
+- **System:** caches and logs, data left by uninstalled apps, apps you have not opened for months.
+- **Personal:** Downloads, large files, duplicates, ebooks, manga and 3D print files.
+- **Health:** snapshots and background items.
+- **By architecture:** on Intel, broken links and unknown folders in `/usr/local`; on Apple Silicon, the Rosetta cache and an old Intel Homebrew.
+
+If [Mole](https://github.com/tw93/Mole) is installed, only `mo clean --dry-run` is run. Its findings replace the built-in cache scan and go through the same quarantine, so they stay reversible. Mole lines that stand for several items, or are outside your home folder, are listed but not applied.
+
+## Safety model
+
+1. **Scan** writes `~/.mac-cleanup/plans/<id>.json` and does nothing else.
+2. **Review** by tier:
+
+   | Tier | Examples | Approval |
+   |---|---|---|
+   | safe | package caches, DerivedData | per group |
+   | review | stale build artifacts, logs, installers | per group |
+   | personal | Downloads, duplicates, Docker volumes | entry by entry |
+   | report | `Docker.raw`, `/usr/local`, LaunchAgents | never applied |
+
+3. **Apply** rechecks each entry (denylist, symlink, git state, changed since the scan, open in a program), then moves it to `~/.mac-cleanup/quarantine/<batch>/`.
+4. **Purge** is a separate command and keeps anything younger than the retention period (7 days). **Space is only freed at this step**, because the quarantine is on the same disk.
+5. Every action is appended to `~/.mac-cleanup/log.jsonl`.
+
+**Cannot be undone:** Docker removals, `brew cleanup` and simulator deletion. They need a second confirmation.
+
+**Never touched:** `~/Documents`, `~/Desktop`, `~/Pictures`, `~/Music`, photo and music libraries, iCloud Drive and other cloud folders, Mail, Messages, `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.kube`, keychains, password manager data, `.pem`/`.p12`/`.pfx` files, `/System`, and any git repo with uncommitted, stashed or unpushed work.
+
+### The deletion guard
+
+In a session where you have run a mac-cleanup command, and always for the `mac-analyzer` agent, a hook blocks `rm`, `sudo`, `find -delete`, Docker prune and remove, and changes to denylisted paths. Other sessions are not affected unless you set `"guard": "always"`. It is a guardrail against mistakes, **not a sandbox**: matching command text cannot catch every way to delete a file.
+
+### Media offload
+
+Ebooks, manga and 3D files are renamed (lowercase, no spaces), copied to your NAS, and verified by SHA-256, on the server too if SSH is configured. Only then is the original quarantined. If the NAS is not mounted, nothing happens and it is reported. Without SSH, the check reads the copy back through the network share, which may be answered from the Mac's own cache.
+
+## Configuration
+
+`~/.mac-cleanup/config.json` is created on first run.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `thresholds.staleDays` | 60 | Project or leftover unchanged this long |
+| `thresholds.largeFileMB` | 500 | Large file limit |
+| `thresholds.duplicateMinMB` | 1 | Smallest file compared for duplicates |
+| `thresholds.installerAgeDays` | 14 | Age before an installer is offered |
+| `thresholds.downloadsAgeDays` | 90 | Age before another download is offered |
+| `thresholds.unusedAppDays` | 180 | Age before an app is listed as unused |
+| `thresholds.quarantineRetentionDays` | 7 | Minimum time in quarantine |
+| `projectRoots` | `[]` | Code folders; empty means auto-detect under home |
+| `personalRoots` | `["~/Downloads","~/Movies"]` | Where duplicates and media are searched |
+| `extraDenylist` | `[]` | More paths never to touch |
+| `nas.mountPath` | `null` | Mounted share, for example `/Volumes/media` |
+| `nas.targets` | `ebooks`, `mangas`, `3d` | Folder per media kind |
+| `nas.ssh.host`, `nas.ssh.remotePath` | `null` | Server-side hash check (key authentication) |
+| `healthLogPath` | `null` | Read-only JSONL log for the growth trend (`ts`, `disk.used_gb` or `disk.usedBytes`) |
+| `mole` | `"auto"` | `"off"` ignores Mole |
+| `guard` | `"cleanup-sessions"` | `"always"` guards every session |
+
+macOS may ask for permission to read other apps' data or to list login items. Declining only skips those checks.
+
+## Uninstall
+
+```
+/plugin uninstall mac-cleanup@mac-cleanup
+/plugin marketplace remove mac-cleanup
+```
+
+Restore or purge anything in quarantine first, then delete `~/.mac-cleanup` yourself.
+
+## Contributing
+
+Issues and pull requests are welcome. Run `python3 -B -m unittest discover -s tests` and `python3 -B tests/validate_json.py`. Tests use temporary fixture trees and never touch your files. A new scanner only reads, returns entries, and handles a missing tool by raising `Skip`. A new irreversible command goes in `commands.py` with a fixed argument vector.
+
+## License
+
+MIT, copyright Ayoub Hidri.

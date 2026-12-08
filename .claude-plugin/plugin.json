@@ -1,0 +1,10 @@
+{
+  "name": "mac-cleanup",
+  "description": "Plan-then-confirm disk cleanup for developer Macs (Intel and Apple Silicon), with quarantine and undo.",
+  "version": "0.1.0",
+  "author": { "name": "Ayoub Hidri", "url": "https://github.com/ayhid" },
+  "homepage": "https://github.com/ayhid/mac-cleanup",
+  "repository": "https://github.com/ayhid/mac-cleanup",
+  "license": "MIT",
+  "keywords": ["macos", "cleanup", "disk", "developer-tools", "intel", "apple-silicon"]
+}

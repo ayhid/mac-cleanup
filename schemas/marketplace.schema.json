@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "required": ["name", "owner", "plugins"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+    "owner": { "type": "object", "required": ["name"] },
+    "plugins": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "source"],
+        "properties": { "name": { "type": "string" }, "source": { "type": "string", "pattern": "^\\./" } }
+      }
+    }
+  }
+}

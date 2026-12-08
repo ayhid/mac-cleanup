@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        # macos-15-intel is x86_64 (macos-13 was retired); macos-latest is arm64.
+        runner: [macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show environment
+        run: uname -m && sw_vers && /usr/bin/python3 --version
+      - name: Check Bash 3.2 syntax
+        run: /bin/bash -n scripts/mac-cleanup
+      - name: Unit and hook tests
+        run: /usr/bin/python3 -B -m unittest discover -s tests -v
+      - name: JSON schema checks
+        run: /usr/bin/python3 -B tests/validate_json.py
+      - name: Smoke test the launcher
+        run: |
+          scripts/mac-cleanup env
+          HOME="$(mktemp -d)" scripts/mac-cleanup scan dev --dry-run
+      - name: claude plugin validate
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          claude plugin validate .

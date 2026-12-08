@@ -1,0 +1,8 @@
+#!/bin/bash
+# Launcher for the mac-cleanup CLI. Bash 3.2 compatible.
+set -eu
+DIR="$(cd "$(dirname "$0")" && pwd)"
+PY=/usr/bin/python3
+[ -x "$PY" ] || PY=python3
+# -E ignores PYTHON* variables, -B writes no bytecode into the installed plugin.
+exec "$PY" -E -B "$DIR/main.py" "$@"

@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "required": ["name", "description", "version", "author", "homepage", "repository", "license", "keywords"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "description": { "type": "string" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "author": { "type": "object", "required": ["name"] },
+    "homepage": { "type": "string", "pattern": "^https://" },
+    "repository": { "type": "string", "pattern": "^https://" },
+    "license": { "const": "MIT" },
+    "keywords": { "type": "array", "items": { "type": "string" } }
+  }
+}

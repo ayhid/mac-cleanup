@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "required": ["version", "thresholds", "projectRoots", "personalRoots", "extraDenylist", "nas", "healthLogPath", "mole", "guard"],
+  "properties": {
+    "version": { "const": 1 },
+    "thresholds": {
+      "type": "object",
+      "required": ["staleDays", "largeFileMB", "duplicateMinMB", "installerAgeDays", "downloadsAgeDays", "unusedAppDays", "quarantineRetentionDays"]
+    },
+    "projectRoots": { "type": "array", "items": { "type": "string" } },
+    "personalRoots": { "type": "array", "items": { "type": "string" } },
+    "extraDenylist": { "type": "array", "items": { "type": "string" } },
+    "nas": { "type": "object", "required": ["mountPath", "targets", "ssh"] },
+    "healthLogPath": { "type": ["string", "null"] },
+    "mole": { "enum": ["auto", "off"] },
+    "guard": { "enum": ["cleanup-sessions", "always"] }
+  }
+}

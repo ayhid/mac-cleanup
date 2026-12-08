@@ -1,0 +1,40 @@
+{
+  "description": "Guards deletions during cleanup sessions and logs apply calls.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": ["-E", "-B", "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py"]
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Glob|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": ["-E", "-B", "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py"]
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": ["-E", "-B", "${CLAUDE_PLUGIN_ROOT}/hooks/log_action.py"]
+          }
+        ]
+      }
+    ]
+  }
+}

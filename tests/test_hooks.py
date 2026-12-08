@@ -1,0 +1,125 @@
+"""Run the real hook scripts the way Claude Code does: JSON on stdin."""
+
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+from helpers import ROOT, FixtureCase
+
+GUARD = os.path.join(ROOT, "hooks", "guard.py")
+LOGGER = os.path.join(ROOT, "hooks", "log_action.py")
+LAUNCHER = os.path.join(ROOT, "scripts", "mac-cleanup")
+
+
+class HookCase(FixtureCase):
+    def run_hook(self, script, payload):
+        child = dict(os.environ, HOME=self.home)
+        proc = subprocess.run(
+            [sys.executable, "-E", "-B", script], input=json.dumps(payload).encode(),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=child, timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return proc.stdout.decode()
+
+    def denied(self, command=None, tool="Bash", session="s1", **extra):
+        tool_input = extra.pop("tool_input", {"command": command})
+        payload = dict({"hook_event_name": "PreToolUse", "tool_name": tool, "cwd": self.home,
+                        "session_id": session, "tool_input": tool_input}, **extra)
+        output = self.run_hook(GUARD, payload)
+        if not output:
+            return None
+        decision = json.loads(output)["hookSpecificOutput"]
+        self.assertEqual(decision["permissionDecision"], "deny")
+        return decision["permissionDecisionReason"]
+
+    def start_cleanup(self, session="s1"):
+        self.run_hook(GUARD, {"hook_event_name": "UserPromptSubmit", "session_id": session,
+                              "prompt": "/mac-cleanup:clean latest"})
+
+
+class GuardTest(HookCase):
+    def test_forbidden_rm_is_blocked_in_a_cleanup_session(self):
+        self.start_cleanup()
+        self.assertIn("rm", self.denied("rm -rf ~/Library/Caches/Yarn"))
+
+    def test_normal_sessions_are_untouched(self):
+        self.start_cleanup("other")
+        self.assertIsNone(self.denied("rm -rf build"))
+
+    def test_calling_the_script_also_starts_a_cleanup_session(self):
+        self.assertIsNone(self.denied('"%s" show latest --json' % LAUNCHER))
+        self.assertIsNotNone(self.denied("rm file"))
+
+    def test_guard_always(self):
+        self.make(".mac-cleanup/config.json", b'{"guard": "always"}')
+        self.assertIsNotNone(self.denied("rm file"))
+
+    def test_destructive_variants(self):
+        self.start_cleanup()
+        for command in (
+            "rm file", "/bin/rm -f x", "\\rm x", "sudo ls", "cd /tmp && rm -r x",
+            "ls | xargs rm", "env A=1 rm x", "bash -c 'rm -rf x'", "echo $(rm x)",
+            "find . -name '*.log' -delete", "find . -exec rm {} \\;",
+            "docker system prune -a", "docker system prune -af", "docker volume rm db",
+            "brew cleanup", "mo clean", "git clean -fdx", "echo ok\nrm x",
+            "python3 -c 'import shutil; shutil.rmtree(\"x\")'",
+            '"%s" scan --dry-run && rm x' % LAUNCHER,
+        ):
+            self.assertIsNotNone(self.denied(command), command)
+
+    def test_harmless_commands_pass(self):
+        self.start_cleanup()
+        for command in (
+            "ls -la", "echo 'rm is blocked'", "grep -r sudo .", "brew cleanup -n",
+            "mo clean --dry-run", "docker system df -v", "cat ~/Documents/notes.txt",
+            '"%s" apply 20260101-000000 --entry e-0001' % LAUNCHER,
+        ):
+            self.assertIsNone(self.denied(command), command)
+
+    def test_denylist_paths(self):
+        self.start_cleanup()
+        for command in ("cat ~/.ssh/id_ed25519", "mv ~/Documents/a /tmp/", "echo x > ~/Desktop/f",
+                        "cp x $HOME/Pictures/", "ls ~/Library/Keychains"):
+            self.assertIn("denylist", self.denied(command) or "", command)
+
+    def test_file_tools(self):
+        self.start_cleanup()
+        self.assertIsNotNone(self.denied(tool="Read", tool_input={"file_path": "~/.ssh/config"}))
+        plan_file = self.path(".mac-cleanup", "plans", "x.json")
+        self.assertIsNotNone(self.denied(tool="Write", tool_input={"file_path": plan_file}))
+        cfg = self.path(".mac-cleanup", "config.json")
+        self.assertIsNone(self.denied(tool="Edit", tool_input={"file_path": cfg}))
+
+    def test_analyzer_is_read_only(self):
+        kind = {"agent_type": "mac-cleanup:mac-analyzer"}
+        self.assertIsNone(self.denied('"%s" show latest --json' % LAUNCHER, **kind))
+        self.assertIsNone(self.denied('"%s" quarantine list 2>&1' % LAUNCHER, **kind))
+        for command in ('"%s" apply latest --group dev:safe' % LAUNCHER,
+                        '"%s" quarantine purge' % LAUNCHER, "ls", "du -sh ~"):
+            self.assertIsNotNone(self.denied(command, **kind), command)
+
+
+class LogHookTest(HookCase):
+    def log_lines(self):
+        path = self.path(".mac-cleanup", "log.jsonl")
+        if not os.path.exists(path):
+            return []
+        with open(path) as handle:
+            return [json.loads(line) for line in handle]
+
+    def post(self, command):
+        self.run_hook(LOGGER, {"hook_event_name": "PostToolUse", "tool_name": "Bash",
+                               "session_id": "s1", "cwd": self.home,
+                               "tool_input": {"command": command}})
+
+    def test_only_changing_calls_are_logged(self):
+        self.post('"%s" show latest' % LAUNCHER)
+        self.post('"%s" apply 20260101-000000 --entry e-0001 --dry-run' % LAUNCHER)
+        self.assertEqual(self.log_lines(), [])
+        self.post('"%s" apply 20260101-000000 --entry e-0001' % LAUNCHER)
+        self.assertEqual(self.log_lines()[0]["planId"], "20260101-000000")
+
+
+if __name__ == "__main__":
+    unittest.main()
