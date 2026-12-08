@@ -23,7 +23,8 @@ ANALYZER_SUBCOMMANDS = ("env", "scan", "show", "report", "quarantine")
 DELETERS = ("rm", "unlink", "shred", "srm", "trash")
 # Programs that run another program named somewhere in their arguments.
 WRAPPERS = ("env", "command", "builtin", "nohup", "time", "nice", "exec", "xargs", "arch",
-            "caffeinate", "timeout", "gtimeout", "gxargs", "stdbuf")
+            "caffeinate", "timeout", "stdbuf",
+            "genv", "gnice", "gnohup", "gtimeout", "gxargs", "gstdbuf")  # GNU names from Homebrew
 KEYWORDS = ("then", "do", "else", "elif", "if", "while", "until", "!", "{")
 SHELLS = ("sh", "bash", "zsh", "fish", "dash")
 MUTATORS = DELETERS + ("mv", "cp", "ln", "chmod", "chown", "chflags", "truncate", "tee", "dd",
@@ -191,7 +192,7 @@ def inspect(command, cwd, deny, home, depth=0):
         # Long option names may be shortened (--split, --ch).
         # env can hide a command line or a directory inside an option (-S, -C), in
         # too many spellings to parse. Refuse them rather than guess.
-        if wrapped and any(os.path.basename(w) == "env" for w in rest) and any(
+        if wrapped and any(os.path.basename(w) in ("env", "genv") for w in rest) and any(
                 re.match(r"^(--[sc]|-[A-Za-z0-9]*[SC])", w) for w in rest):
             return "env -S and env -C are not allowed in a cleanup session"
         for name, args in commands:

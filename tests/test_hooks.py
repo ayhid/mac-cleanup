@@ -136,7 +136,8 @@ class GuardTest(HookCase):
         os.makedirs(self.path("Desktop"))
         for command in ("grep -fkeys/id_ed25519 notes", "grep -f.ssh/id_ed25519 notes",
                         "cd ~/Desktop && nice echo cd /tmp && mv notes gone",
-                        "env --split=rm file", "env --ch=.ssh cat id_ed25519"):
+                        "env --split=rm file", "env --ch=.ssh cat id_ed25519",
+                        "genv rm file", "genv -Srm file", "gnice rm file"):
             self.assertIsNotNone(self.denied(command), command)
         for command in ("ls -la", "grep -rn TODO src", "command cd /tmp && ls"):
             self.assertIsNone(self.denied(command), command)
