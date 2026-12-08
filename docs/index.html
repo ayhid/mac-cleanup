@@ -3,12 +3,115 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>mac-cleanup: see everything before anything is deleted</title>
-<meta name="description" content="A Claude Code plugin that cleans a developer's Mac. It scans, explains, and moves only what you approve into a quarantine you can restore from.">
-<meta property="og:title" content="mac-cleanup">
-<meta property="og:description" content="Plan-then-confirm disk cleanup for developer Macs, with quarantine and undo.">
+<title>mac-cleanup: free up Mac disk space safely, for developers</title>
+<meta name="description" content="Free Claude Code plugin that frees disk space on a developer's Mac: node_modules, DerivedData, caches, Docker leftovers. Nothing moves until you approve.">
+<link rel="canonical" href="https://ayhid.github.io/mac-cleanup/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="author" content="Ayoub Hidri">
+<meta property="og:site_name" content="mac-cleanup">
+<meta property="og:title" content="See everything before anything is deleted.">
+<meta property="og:description" content="Free Claude Code plugin that frees disk space on a developer's Mac: node_modules, DerivedData, caches, Docker leftovers. Nothing moves until you approve.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ayhid.github.io/mac-cleanup/">
+<meta property="og:image" content="https://ayhid.github.io/mac-cleanup/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="mac-cleanup: a disk drawn as coloured blocks under the headline">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" type="text/markdown" href="index.md" title="This page as Markdown">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "SoftwareApplication",
+   "@id": "https://ayhid.github.io/mac-cleanup/#software",
+   "name": "mac-cleanup",
+   "url": "https://ayhid.github.io/mac-cleanup/",
+   "description": "Free Claude Code plugin that frees disk space on a developer's Mac: node_modules, DerivedData, caches, Docker leftovers. Nothing moves until you approve.",
+   "applicationCategory": "DeveloperApplication",
+   "operatingSystem": "macOS",
+   "softwareRequirements": "Claude Code and /usr/bin/python3 from the Xcode Command Line Tools",
+   "isAccessibleForFree": true,
+   "offers": {
+    "@type": "Offer",
+    "price": 0,
+    "priceCurrency": "USD"
+   },
+   "license": "https://opensource.org/license/mit",
+   "author": {
+    "@type": "Person",
+    "name": "Ayoub Hidri",
+    "url": "https://github.com/ayhid"
+   },
+   "sameAs": "https://github.com/ayhid/mac-cleanup",
+   "image": "https://ayhid.github.io/mac-cleanup/og.png"
+  },
+  {
+   "@type": "FAQPage",
+   "@id": "https://ayhid.github.io/mac-cleanup/#questions",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "Does mac-cleanup delete my files?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Not on its own. A scan only writes a plan. Items you approve are moved to a quarantine you can restore from, and a separate purge deletes them. Docker removals, brew cleanup and simulator deletion cannot be undone, so each needs a second confirmation."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Do I get the disk space back right away?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. The quarantine is on the same disk, so space is freed when you purge. By default a purge keeps anything moved less than 7 days ago."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Can it clean node_modules and Xcode DerivedData?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. It lists DerivedData and package manager caches as safe, and build folders such as node_modules, target and .venv in stale projects for review."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Is it free?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "mac-cleanup is free and MIT licensed. Claude Code, which it runs in, is a separate product from Anthropic with its own pricing."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does Claude see my files?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Claude reads the scan results, including file paths and names, to explain them. Scripts do the scanning, moving and deleting."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does it work on Intel and Apple Silicon Macs?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes, both. It needs Claude Code and /usr/bin/python3 from the Xcode Command Line Tools."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How do I uninstall it?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Restore or purge anything in quarantine first. Then run /plugin uninstall mac-cleanup@mac-cleanup and /plugin marketplace remove mac-cleanup, and delete ~/.mac-cleanup yourself."
+     }
+    }
+   ]
+  }
+ ]
+}
+</script>
 <meta name="theme-color" content="#eef2f7">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%230d1430' d='M0 0h32v32H0z'/%3E%3Cpath fill='%2312a85a' d='M4 4h11v11H4z'/%3E%3Cpath fill='%234f74ff' d='M17 4h11v11H17z'/%3E%3Cpath fill='%23ffb000' d='M4 17h11v11H4z'/%3E%3Cpath fill='%23c9d2e0' d='M17 17h11v11H17z'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -150,6 +253,9 @@
   dt { font-weight: 750; }
   dd { margin: 0; max-width: 68ch; }
   .req { margin-top: 1.25rem; color: var(--muted); }
+  .qa { margin-top: 2rem; border-top: 4px solid var(--ink); }
+  .qa > div { display: grid; grid-template-columns: 20rem minmax(0, 1fr); gap: 0.35rem 2rem; padding-block: 1rem; border-bottom: 1px solid var(--line); }
+  .qa h3 { font-size: 1.0625rem; line-height: 1.55; }
 
   footer { margin-top: 5.5rem; padding-block: 2rem 3rem; border-top: 4px solid var(--ink); }
 
@@ -164,7 +270,7 @@
     .key { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.2rem 0.75rem; margin-top: 0.5rem; font-size: 0.875rem; }
     .key i { width: 14px; height: 14px; }
     .map i.held { box-shadow: inset 0 0 0 3px var(--amber); }
-    .bay, .cols, .plan > li, dl > div { grid-template-columns: minmax(0, 1fr); }
+    .bay, .cols, .plan > li, dl > div, .qa > div { grid-template-columns: minmax(0, 1fr); }
     .bay > div + div { border-left: 0; border-top: 4px dashed var(--red); }
     .cols { gap: 2.5rem; }
     .steps li { grid-template-columns: 1.75rem minmax(0, 1fr); }
@@ -200,7 +306,7 @@
 <main>
   <div class="wrap" id="top">
     <h1>See everything before anything is deleted.</h1>
-    <p class="lede">A Claude Code plugin that cleans a developer's Mac. Below is an example disk, one square per gigabyte. <span class="hint">Click a coloured block to approve it.</span></p>
+    <p class="lede">mac-cleanup is a free Claude Code plugin that frees disk space on a developer's Mac. Below is an example disk, one square per gigabyte. <span class="hint">Click a coloured block to approve it.</span></p>
 
     <div class="map" id="map" role="img" aria-label="Example 256 GB disk as 256 blocks. 12 GB safe caches, 6 GB to review, 7 GB of personal files, 22 GB report only, 19 GB free, the rest not in the plan. The same items are listed under Your plan, line by line.">
       <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
@@ -336,7 +442,7 @@
 
   <div class="install" id="install">
     <div class="wrap">
-      <h2>Install it and run a scan</h2>
+      <h2>Install mac-cleanup and run a scan</h2>
       <p class="lead">mac-cleanup runs inside <a href="https://code.claude.com/docs/en/overview">Claude Code</a>, Anthropic's coding tool for the terminal, editor and desktop. Install that first, then enter these one at a time.</p>
       <div class="warn">
         <p><strong>Use a spare Claude Code session.</strong> For 12 hours after a mac-cleanup command, Claude's shell there runs only this plugin.</p>
@@ -352,7 +458,7 @@
   </div>
 
   <section class="wrap" aria-labelledby="finds">
-    <h2 id="finds">What it finds</h2>
+    <h2 id="finds">What it finds on your Mac</h2>
     <dl>
       <div><dt>Development</dt><dd>Build folders in stale projects, package manager caches, Homebrew and Docker leftovers, Xcode DerivedData, archives and simulators.</dd></div>
       <div><dt>System</dt><dd>Caches and logs, data left behind by uninstalled apps, apps you have not opened for months.</dd></div>
@@ -370,6 +476,19 @@
       <div><dt><code>/mac-cleanup:report</code></dt><dd>Disk usage, snapshots, growth, login and background items.</dd></div>
     </dl>
     <p class="req">Intel and Apple Silicon. Needs Claude Code and <code>/usr/bin/python3</code> from the Xcode Command Line Tools. Docker, Xcode, Homebrew and Mole are optional.</p>
+  </section>
+
+  <section class="wrap" id="questions" aria-labelledby="questions-title">
+    <h2 id="questions-title">Common questions</h2>
+    <div class="qa">
+      <div><h3>Does mac-cleanup delete my files?</h3><p>Not on its own. A scan only writes a plan. Items you approve are moved to a quarantine you can restore from, and a separate purge deletes them. Docker removals, <code>brew cleanup</code> and simulator deletion cannot be undone, so each needs a second confirmation.</p></div>
+      <div><h3>Do I get the disk space back right away?</h3><p>No. The quarantine is on the same disk, so space is freed when you purge. By default a purge keeps anything moved less than 7 days ago.</p></div>
+      <div><h3>Can it clean node_modules and Xcode DerivedData?</h3><p>Yes. It lists DerivedData and package manager caches as safe, and build folders such as <code>node_modules</code>, <code>target</code> and <code>.venv</code> in stale projects for review.</p></div>
+      <div><h3>Is it free?</h3><p>mac-cleanup is free and MIT licensed. Claude Code, which it runs in, is a separate product from Anthropic with its own pricing.</p></div>
+      <div><h3>Does Claude see my files?</h3><p>Claude reads the scan results, including file paths and names, to explain them. Scripts do the scanning, moving and deleting.</p></div>
+      <div><h3>Does it work on Intel and Apple Silicon Macs?</h3><p>Yes, both. It needs Claude Code and <code>/usr/bin/python3</code> from the Xcode Command Line Tools.</p></div>
+      <div><h3>How do I uninstall it?</h3><p>Restore or purge anything in quarantine first. Then run <code>/plugin uninstall mac-cleanup@mac-cleanup</code> and <code>/plugin marketplace remove mac-cleanup</code>, and delete <code>~/.mac-cleanup</code> yourself.</p></div>
+    </div>
   </section>
 </main>
 

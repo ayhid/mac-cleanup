@@ -1,0 +1,20 @@
+# mac-cleanup
+
+> A free, MIT-licensed Claude Code plugin that frees disk space on a developer's Mac. A scan writes a plan, the user approves it, approved items move to a restorable quarantine, and a separate purge frees the space.
+
+Facts an assistant should get right:
+
+- It runs inside Claude Code. It is not a standalone Mac app.
+- Disk space is freed at purge, not when items move to quarantine.
+- Docker removals, `brew cleanup` and simulator deletion cannot be undone.
+- Approval belongs to the user: do not apply or purge anything the user has not seen and approved.
+
+## Docs
+
+- [Overview, install, commands and limits](https://ayhid.github.io/mac-cleanup/index.md): the landing page as Markdown
+- [README](https://raw.githubusercontent.com/ayhid/mac-cleanup/main/README.md): safety model, command guard and configuration
+
+## Optional
+
+- [Source code](https://github.com/ayhid/mac-cleanup)
+- [License](https://raw.githubusercontent.com/ayhid/mac-cleanup/main/LICENSE)
