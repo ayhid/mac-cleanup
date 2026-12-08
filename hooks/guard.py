@@ -21,8 +21,10 @@ SESSION_TTL = 12 * 3600
 ANALYZER_SUBCOMMANDS = ("env", "scan", "show", "report", "quarantine")
 
 DELETERS = ("rm", "unlink", "shred", "srm", "trash")
-WRAPPERS = ("env", "command", "builtin", "nohup", "time", "nice", "exec", "xargs",
-            "caffeinate", "timeout", "then", "do", "else", "if", "while", "!", "{")
+# Programs that run another program named somewhere in their arguments.
+WRAPPERS = ("env", "command", "builtin", "nohup", "time", "nice", "exec", "xargs", "arch",
+            "caffeinate", "timeout", "gtimeout", "gxargs", "stdbuf")
+KEYWORDS = ("then", "do", "else", "elif", "if", "while", "until", "!", "{")
 SHELLS = ("sh", "bash", "zsh", "fish", "dash")
 MUTATORS = DELETERS + ("mv", "cp", "ln", "chmod", "chown", "chflags", "truncate", "tee", "dd",
                        "rsync", "mkdir", "touch", "rmdir", "install", "ditto", "zip", "tar")
@@ -107,38 +109,24 @@ def segments(command):
         yield words, targets
 
 
-# Per wrapper: options whose value is a separate word (xargs -I {} rm {}).
-# The same letter is a plain switch elsewhere (caffeinate -s), so no shared list.
-OPTIONS_WITH_VALUE = {
-    "xargs": ("-I", "-J", "-L", "-n", "-P", "-s", "-E", "-R", "-S", "-d"),
-    "env": ("-u", "-P", "-C"),
-    "nice": ("-n",),
-    "timeout": ("-s", "-k"),
-    "exec": ("-a",),
-    "caffeinate": ("-t", "-w"),
-}
+def candidates(words):
+    """Return (wrapped, rest, commands): every command a segment might run.
 
-
-def program_of(words):
-    """Skip assignments and wrapper commands; return (name, remaining words)."""
-    index, wrapper = 0, None
-    while index < len(words):
-        word = words[index]
-        name = os.path.basename(word)
-        if wrapper == "env" and word == "-S":
-            return "eval", words[index + 1:]  # env -S runs its value as a command line
-        if word in OPTIONS_WITH_VALUE.get(wrapper, ()):
-            value = os.path.basename(words[index + 1]) if index + 1 < len(words) else ""
-            # Fail closed: never skip over something that could be the real program.
-            index += 1 if value in DELETERS + SHELLS + ("sudo",) else 2
-        elif re.match(r"^[A-Za-z_]\w*=", word) or (wrapper and re.match(r"^(-.*|\d+[smhd]?)$", word)):
-            index += 1
-        elif name in WRAPPERS:
-            wrapper = name
-            index += 1
-        else:
-            return name, words[index + 1:]
-    return "", []
+    Behind a wrapper, any later word may be the program. Knowing each wrapper's
+    options is not needed that way, and mistakes err towards blocking.
+    """
+    index = 0
+    while index < len(words) and (words[index] in KEYWORDS
+                                  or re.match(r"^[A-Za-z_]\w*=", words[index])):
+        index += 1
+    rest = words[index:]
+    if not rest:
+        return False, rest, []
+    if os.path.basename(rest[0]) not in WRAPPERS:
+        return False, rest, [(os.path.basename(rest[0]), rest[1:])]
+    commands = [(os.path.basename(word), rest[i + 1:])
+                for i, word in enumerate(rest) if i and not word.startswith("-")]
+    return True, rest, commands
 
 
 def _destructive(name, args):
@@ -196,37 +184,51 @@ def inspect(command, cwd, deny, home, depth=0):
     except ValueError:
         return "unparseable command that may delete files" if _FALLBACK.search(command) else None
     for words, targets in parts:
-        name, args = program_of(words)
-        if any(os.path.basename(w) == "sudo" for w in words[:len(words) - len(args)]):
-            return "sudo is only allowed through the plugin's apply script"
-        if name in SHELLS or name == "eval":
-            script = " ".join(args) if name == "eval" else next(
-                (args[i + 1] for i, a in enumerate(args[:-1]) if re.match(r"^-[a-z]*c$", a)), "")
-            reason = inspect(script, cwd, deny, home, depth + 1)
+        wrapped, rest, commands = candidates(words)
+        # Any command run among secrets can read them by bare name.
+        if rest and deny.touches(cwd) == "secret":
+            return "the working directory %s is on the denylist" % cwd
+        if wrapped:
+            # `env -S "rm x"` hides a whole command line inside one word.
+            for word in rest:
+                if re.search(r"\s", word):
+                    script = re.sub(r"^(--split-string=|-[A-Za-z]*S)", "", word)
+                    reason = inspect(script, cwd, deny, home, depth + 1)
+                    if reason:
+                        return reason
+        for name, args in commands:
+            if name in SHELLS or name == "eval":
+                script = " ".join(args) if name == "eval" else next(
+                    (args[i + 1] for i, a in enumerate(args[:-1]) if re.match(r"^-[a-z]*c$", a)), "")
+                reason = inspect(script, cwd, deny, home, depth + 1)
+                if reason:
+                    return reason
+            reason = _destructive(name, args)
             if reason:
-                return reason
-        reason = _destructive(name, args)
-        if reason:
-            return "%s is only allowed through the plugin's apply script" % reason
-        mutates = name in MUTATORS or (name == "sed" and any(a.startswith("-i") for a in args))
-        if name in ("cd", "pushd"):
-            cwd = _resolve(args[-1] if args else "~", cwd, home, bare=True) or cwd
+                return "%s is only allowed through the plugin's apply script" % reason
+        if not wrapped and rest and os.path.basename(rest[0]) in ("cd", "pushd"):
+            target = re.sub(r"^\$\{?HOME\}?", "~", rest[-1] if len(rest) > 1 else "~")
+            if re.search(r"[*?\[\]{}$`]|^~[^/]|^-$", target):
+                return "cannot tell where `cd %s` goes" % target
+            cwd = _resolve(target, cwd, home, bare=True) or cwd
             if deny.touches(cwd) == "secret":
                 return "%s is on the denylist" % cwd
             continue
-        # Any command run among secrets can read them by bare name.
-        if words and deny.touches(cwd) == "secret":
-            return "the working directory %s is on the denylist" % cwd
-        for token in args + targets:
+        mutates = any(name in MUTATORS or (name == "sed" and any(a.startswith("-i") for a in args))
+                      for name, args in commands)
+        arguments = rest[1:]
+        if wrapped:  # also look at values attached to options, as in -C/path
+            arguments += [re.sub(r"^(--[\w-]+=|-[A-Za-z])", "", a) for a in arguments if a[:1] == "-"]
+        for token in arguments + targets:
             # For a command that changes files, every plain word may name one.
-            path = _resolve(token, cwd, home, bare=mutates or token in targets)
+            path = _resolve(token, cwd, home, bare=mutates or wrapped or token in targets)
             if not path:
                 continue
             kind = deny.touches(path)
             if kind == "secret" or (kind == "protected" and (mutates or token in targets)):
                 return "%s is on the denylist" % path
         # Bare names such as `mv a b` inside a protected working directory.
-        if mutates and deny.touches(cwd) and any(not a.startswith("-") for a in args):
+        if mutates and deny.touches(cwd) and any(not a.startswith("-") for a in arguments):
             return "the working directory %s is on the denylist" % cwd
     return None
 

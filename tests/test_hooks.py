@@ -107,6 +107,19 @@ class GuardTest(HookCase):
         for command in ("xargs -n 1 echo", "caffeinate -s make", "nice -n 5 ls"):
             self.assertIsNone(self.denied(command), command)
 
+    def test_unlisted_wrapper_forms_fail_closed(self):
+        self.start_cleanup()
+        self.make(".ssh/id_ed25519")
+        for command in ("env --unset HOME rm file", "env -iS 'rm file'",
+                        "env --split-string='rm file'", "xargs --max-args 1 rm",
+                        "env -C ~/.ssh cat id_ed25519", "env --chdir=.ssh cat id_ed25519",
+                        "cd ~/.ss? && cat id_ed25519", "cd $SECRET && cat id_ed25519",
+                        "cd - && cat id_ed25519", "nice env -u X sudo ls"):
+            self.assertIsNotNone(self.denied(command), command)
+        for command in ("cd $HOME/projects && ls", "env FOO=1 make test",
+                        "if grep -q rm notes; then echo found; fi", "time ls -la"):
+            self.assertIsNone(self.denied(command), command)
+
     def test_file_tools(self):
         self.start_cleanup()
         self.assertIsNotNone(self.denied(tool="Read", tool_input={"file_path": "~/.ssh/config"}))
