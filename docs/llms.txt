@@ -1,10 +1,14 @@
 # mac-cleanup
 
-> A free, MIT-licensed Claude Code plugin that frees disk space on a developer's Mac. A scan writes a plan, the user approves it, approved items move to a restorable quarantine, and a separate purge frees the space.
+> A free, MIT-licensed plugin for Claude Code (priced separately) that frees disk space on a developer's Mac. A scan writes a plan, the user approves it, approved items move to a restorable quarantine, and a separate purge frees the space.
 
 Facts an assistant should get right:
 
 - It runs inside Claude Code. It is not a standalone Mac app.
+- The `/plugin` install commands are for Claude Code in a terminal. The VS Code extension and the desktop app install plugins through their own screens.
+- The plugin is free. Claude Code is a separate Anthropic product with its own pricing.
+- After a mac-cleanup command, a hook limits Claude's terminal commands in that session to the plugin's script until 12 hours after the last one. It does not cover MCP servers or other plugins' tools.
+- Scan results, including file paths and names, are sent to Anthropic or the user's model provider.
 - Disk space is freed at purge, not when items move to quarantine.
 - Docker removals, `brew cleanup` and simulator deletion cannot be undone.
 - Approval belongs to the user: do not apply or purge anything the user has not seen and approved.
