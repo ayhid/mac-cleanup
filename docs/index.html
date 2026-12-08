@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mac-cleanup: see everything before anything is deleted</title>
+<meta name="description" content="A Claude Code plugin that cleans a developer's Mac. It scans, explains, and moves only what you approve into a quarantine you can restore from.">
+<meta property="og:title" content="mac-cleanup">
+<meta property="og:description" content="Plan-then-confirm disk cleanup for developer Macs, with quarantine and undo.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ayhid.github.io/mac-cleanup/">
+<meta name="theme-color" content="#eef2f7">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%230d1430' d='M0 0h32v32H0z'/%3E%3Cpath fill='%2312a85a' d='M4 4h11v11H4z'/%3E%3Cpath fill='%234f74ff' d='M17 4h11v11H17z'/%3E%3Cpath fill='%23ffb000' d='M4 17h11v11H4z'/%3E%3Cpath fill='%23c9d2e0' d='M17 17h11v11H17z'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+  @font-face { font-family: "Schibsted Grotesk"; font-weight: 400 900; font-display: swap; src: url("fonts/schibsted-grotesk-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: "Schibsted Grotesk"; font-weight: 400 900; font-display: swap; src: url("fonts/schibsted-grotesk-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+  :root {
+    --ground: #eef2f7;
+    --ink: #0d1430;
+    --muted: #46517a;
+    --line: #c3ccdd;
+    --blue: #1b3fe0;
+    --red: #c1122f;
+    --amber: #ffb000;
+    --safe: #12a85a;
+    --review: #4f74ff;
+    --personal: #b04de0;
+    --rest: #34406b;
+    --free: #c9d2e0;
+    --sans: "Schibsted Grotesk", "Helvetica Neue", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1.0625rem/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--amber); color: var(--ink); }
+  .wrap { width: min(84rem, 100% - 2.5rem); margin-inline: auto; }
+  h1, h2, h3 { margin: 0; line-height: 1.05; text-wrap: balance; }
+  h1 { font-size: clamp(2.5rem, 4.7vw, 4.2rem); font-weight: 850; letter-spacing: -0.03em; }
+  h2 { font-size: clamp(2rem, 4vw, 3.2rem); font-weight: 850; letter-spacing: -0.025em; }
+  h3 { font-size: 1.3rem; font-weight: 750; }
+  p { margin: 0; max-width: 68ch; }
+  a { color: var(--blue); text-underline-offset: 0.2em; text-decoration-thickness: 2px; }
+  a:hover { text-decoration-thickness: 4px; }
+  :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+  code { font-family: var(--mono); font-size: 0.9em; overflow-wrap: anywhere; }
+  .t { white-space: nowrap; }
+  .skip { position: absolute; left: -999px; }
+  .skip:focus { left: 1rem; top: 1rem; background: var(--ground); padding: 0.5rem 1rem; z-index: 2; }
+
+  header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-block: 0.8rem; font-weight: 750; }
+  header nav { display: flex; gap: 1.5rem; }
+  header a { color: var(--ink); text-decoration-color: transparent; }
+  header a:hover { text-decoration-color: currentColor; }
+
+  button { font: 750 1rem/1.2 var(--sans); padding: 0.65rem 1rem; border: 2px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; }
+  button:hover:not(:disabled) { background: var(--ink); color: var(--ground); }
+  button.go { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button.go:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); }
+  button.danger { border-color: var(--red); color: var(--red); }
+  button.danger:hover:not(:disabled) { background: var(--red); color: #fff; }
+  button:disabled { border-style: dashed; border-color: #8e99b5; background: transparent; color: #69749a; cursor: not-allowed; }
+
+  .lede { margin: 0.5rem 0 0.8rem; font-size: 1.2rem; color: var(--muted); max-width: 80ch; }
+
+  /* The map: one block per GB */
+  .map { display: grid; grid-template-columns: repeat(32, 1fr); gap: 3px; padding: 12px; background: var(--ink); }
+  .map i, .key i { display: block; background: var(--rest); }
+  .map i { aspect-ratio: 1; }
+  .map i[data-item] { cursor: pointer; }
+  i.safe { background: var(--safe) !important; }
+  i.review { background: repeating-linear-gradient(135deg, var(--review) 0 5px, #b8c6ff 5px 7px) !important; }
+  i.personal { background: radial-gradient(circle, #fff 0 2px, transparent 2.5px) 0 0 / 9px 9px, var(--personal) !important; }
+  i.report { background: repeating-linear-gradient(45deg, #aab4cf 0 2px, var(--rest) 2px 6px) !important; }
+  i.free { background: var(--free) !important; }
+  .map i.on { outline: 3px solid #fff; outline-offset: -3px; }
+  .map i.hot { filter: brightness(1.3); }
+  .map i.held { background: var(--ink) !important; box-shadow: inset 0 0 0 5px var(--amber); outline: 0; }
+  .map i.gone { background: var(--free) !important; outline: 0; }
+  .map i { transition: background-color 0.25s, box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1); transition-delay: var(--d, 0ms); }
+
+  .key { display: flex; flex-wrap: wrap; gap: 0.5rem 1.6rem; list-style: none; margin: 0.8rem 0 0; padding: 0; font-weight: 750; font-variant-numeric: tabular-nums; }
+  .key li span { white-space: nowrap; }
+  .key li { display: flex; align-items: center; gap: 0.5rem; }
+  .key i { width: 18px; height: 18px; flex: none; }
+  .key i.held { background: var(--ink); box-shadow: inset 0 0 0 4px var(--amber); }
+  .key i.free { border: 1px solid #8e99b5; }
+  .note { margin: 0.35rem 0 0.5rem; color: var(--muted); max-width: none; }
+  .readout { margin-left: 0.75rem; color: var(--ink); }
+
+  .bay { display: grid; grid-template-columns: 2fr 1fr; border: 4px solid var(--amber); }
+  .bay > div { padding: 0.9rem 1.25rem; min-width: 0; }
+  .bay > div + div { border-left: 4px dashed var(--red); }
+  .bay h2 { font-size: 1.4rem; letter-spacing: -0.01em; }
+  .bay .gate h2 { color: var(--red); }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.7rem; }
+  .status { margin-top: 0.7rem; min-height: 1.55em; max-width: none; }
+
+  .start { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem 1.5rem; margin-top: 1rem; padding: 0.9rem 1.25rem; background: var(--blue); color: #fff; }
+  .start strong { font-size: 1.25rem; }
+  .start code { flex: 1 1 18rem; min-width: 0; font-size: 1rem; }
+  .start a, .install a { color: #fff; }
+  .start button, .install button { background: #fff; border-color: #fff; color: var(--blue); }
+  .start button:hover:not(:disabled), .install button:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .start :focus-visible, .install :focus-visible, .stops :focus-visible { outline-color: #fff; }
+
+  section { padding-block: 5.5rem 0; }
+  .intro { margin-top: 0.9rem; color: var(--muted); }
+
+  .plan { list-style: none; padding: 0; margin: 2rem 0 0; border-top: 4px solid var(--ink); }
+  .plan > li { display: grid; grid-template-columns: 20rem minmax(0, 1fr); gap: 0.75rem 2rem; padding-block: 1.25rem; border-bottom: 1px solid var(--line); }
+  .unit { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); gap: 0.75rem; align-content: start; }
+  label.unit { cursor: pointer; }
+  .unit input { width: 1.3rem; height: 1.3rem; margin: 0.1rem 0 0; accent-color: var(--blue); }
+  .unit b { display: block; font-size: 1.2rem; line-height: 1.3; }
+  .unit small { display: block; font-size: 0.95rem; color: var(--muted); }
+  .files { list-style: none; margin: 0; padding: 0; }
+  .files li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 0.2rem 0.75rem; align-items: start; padding-block: 0.3rem; }
+  .files i { width: 18px; height: 18px; margin-top: 0.15rem; background: var(--rest); }
+  .files span.why { display: block; font-size: 0.95rem; color: var(--muted); }
+  .files .size { font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+  .files li[data-state="held"] .size::after { content: "in quarantine"; display: block; font-weight: 400; }
+  .files li[data-state="gone"] .size::after { content: "purged"; display: block; font-weight: 400; }
+  .files li[data-state="held"] i { background: var(--ink) !important; box-shadow: inset 0 0 0 4px var(--amber); }
+  .files li[data-state="gone"] i { background: var(--free) !important; border: 1px solid #8e99b5; }
+  .plan + p { margin-top: 1rem; color: var(--muted); }
+
+  .stops { margin-top: 5.5rem; padding-block: 5rem; background: var(--ink); color: var(--ground); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; margin-top: 2.5rem; }
+  .cols ul { list-style: none; margin: 1rem 0 0; padding: 0; }
+  .cols li { padding-block: 0.7rem; border-top: 1px solid var(--rest); }
+  .undo { margin-top: 2.5rem; padding: 1.5rem; background: var(--red); color: #fff; }
+  .undo p { margin-top: 0.5rem; }
+
+  .install { background: var(--blue); color: #fff; padding-block: 5rem; }
+  .install .lead { margin-top: 1rem; font-size: 1.2rem; }
+  .steps { list-style: none; counter-reset: s; margin: 1.5rem 0 0; padding: 0; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) auto; gap: 0.5rem 1rem; align-items: center; padding: 0.9rem 1.1rem; background: var(--ink); margin-bottom: 3px; }
+  .steps li::before { content: counter(s); font-weight: 850; font-size: 1.5rem; }
+  .steps code { font-size: 1.05rem; }
+  .steps div > span { display: block; color: #b9c3e0; font-size: 0.95rem; }
+  .install .warn { margin-top: 2rem; border: 3px solid #fff; padding: 1.25rem; max-width: 52rem; }
+  .install .warn p + p { margin-top: 0.6rem; }
+
+  dl { margin: 2rem 0 0; border-top: 4px solid var(--ink); }
+  dl > div { display: grid; grid-template-columns: 20rem minmax(0, 1fr); gap: 0.35rem 2rem; padding-block: 1rem; border-bottom: 1px solid var(--line); }
+  dt { font-weight: 750; }
+  dd { margin: 0; max-width: 68ch; }
+  .req { margin-top: 1.25rem; color: var(--muted); }
+
+  footer { margin-top: 5.5rem; padding-block: 2rem 3rem; border-top: 4px solid var(--ink); }
+
+  html:not(.js) .hint, html:not(.js) .actions, html:not(.js) .status, html:not(.js) .readout, html:not(.js) .unit input, html:not(.js) button.copy { display: none; }
+  html:not(.js) .unit { grid-template-columns: 1fr; }
+  html:not(.js) .unit > span:empty { display: none; }
+  html:not(.js) .map i { cursor: auto; }
+
+  @media (max-width: 54rem) {
+    .map { grid-template-columns: repeat(16, 1fr); gap: 2px; padding: 8px; max-width: 19rem; margin-inline: auto; }
+    .lede { font-size: 1.0625rem; }
+    .key { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.2rem 0.75rem; margin-top: 0.5rem; font-size: 0.875rem; }
+    .key i { width: 14px; height: 14px; }
+    .map i.held { box-shadow: inset 0 0 0 3px var(--amber); }
+    .bay, .cols, .plan > li, dl > div { grid-template-columns: minmax(0, 1fr); }
+    .bay > div + div { border-left: 0; border-top: 4px dashed var(--red); }
+    .cols { gap: 2.5rem; }
+    .steps li { grid-template-columns: 1.75rem minmax(0, 1fr); }
+    .steps button { grid-column: 2; justify-self: start; }
+    .steps code { font-size: 0.9rem; }
+    .start code { flex-basis: 100%; font-size: 0.875rem; }
+    /* One compact row keeps the first action on screen while the demo is in view */
+    html.js { scroll-padding-bottom: 5rem; }
+    html.js .start { position: sticky; bottom: 0; z-index: 1; flex-wrap: nowrap; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0.8rem; }
+    html.js .start strong { font-size: 0.95rem; line-height: 1.25; }
+    html.js .start code, html.js .start a { display: none; }
+    html.js .start button { flex: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .map i { transition: none; }
+  }
+</style>
+<script>document.documentElement.className = "js";</script>
+</head>
+<body>
+<a class="skip" href="#install">Skip to install</a>
+
+<header class="wrap">
+  <span>mac-cleanup</span>
+  <nav aria-label="Main">
+    <a href="#safety">Safety</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/ayhid/mac-cleanup">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <div class="wrap" id="top">
+    <h1>See everything before anything is deleted.</h1>
+    <p class="lede">A Claude Code plugin that cleans a developer's Mac. Below is an example disk, one square per gigabyte. <span class="hint">Click a coloured block to approve it.</span></p>
+
+    <div class="map" id="map" role="img" aria-label="Example 256 GB disk as 256 blocks. 12 GB safe caches, 6 GB to review, 7 GB of personal files, 22 GB report only, 19 GB free, the rest not in the plan. The same items are listed under Your plan, line by line.">
+      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      <i class="safe" data-item="dd"></i><i class="safe" data-item="dd"></i><i class="safe" data-item="dd"></i><i class="safe" data-item="dd"></i><i class="safe" data-item="dd"></i><i class="safe" data-item="dd"></i><i class="safe" data-item="dd"></i><i class="safe" data-item="dd"></i>
+      <i class="safe" data-item="npm"></i><i class="safe" data-item="npm"></i><i class="safe" data-item="npm"></i>
+      <i class="safe" data-item="pip"></i>
+      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      <i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i><i class="report" data-item="docker"></i>
+      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      <i class="review" data-item="target"></i><i class="review" data-item="target"></i><i class="review" data-item="target"></i>
+      <i class="review" data-item="old"></i><i class="review" data-item="old"></i>
+      <i class="review" data-item="side"></i>
+      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      <i class="personal" data-item="rec"></i><i class="personal" data-item="rec"></i><i class="personal" data-item="rec"></i>
+      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      <i class="personal" data-item="iso"></i><i class="personal" data-item="iso"></i><i class="personal" data-item="iso"></i><i class="personal" data-item="iso"></i>
+      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      <i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i>
+    </div>
+    <ul class="key" aria-label="Legend, example figures">
+      <li><i class="safe"></i>Safe caches <span data-total="safe">12 GB</span></li>
+      <li><i class="review"></i>Review <span data-total="review">6 GB</span></li>
+      <li><i class="personal"></i>Personal <span data-total="personal">7 GB</span></li>
+      <li><i class="report"></i>Report only <span data-total="report">22 GB</span></li>
+      <li><i></i>Not in the plan 190&nbsp;GB</li>
+      <li><i class="held"></i>Quarantine <span id="keyHeld">0 GB</span></li>
+      <li><i class="free"></i>Free <span id="keyFree">19 GB</span></li>
+    </ul>
+    <p class="note">Example disk. Nothing on this page reads yours. <strong class="readout" id="readout" aria-hidden="true"></strong></p>
+
+    <div class="bay">
+      <div>
+        <h2>Quarantine: moved, still on your disk</h2>
+        <div class="actions">
+          <button type="button" id="safe">Approve safe caches</button>
+          <button type="button" id="move" class="go" disabled>Move to quarantine</button>
+          <button type="button" id="restore" disabled>Restore all</button>
+          <button type="button" id="reset">Start over</button>
+        </div>
+        <p class="status" id="status" role="status">Nothing approved yet, so nothing moves.</p>
+      </div>
+      <div class="gate">
+        <h2>Purge: only now is it free</h2>
+        <div class="actions">
+          <button type="button" id="wait" disabled>Skip ahead 7 days</button>
+          <button type="button" id="purge" class="danger" disabled>Purge</button>
+        </div>
+        <p class="status">Free space: <strong id="free">19 GB</strong></p>
+      </div>
+    </div>
+
+    <div class="start">
+      <strong>Paste into a spare Claude Code session</strong>
+      <code>/plugin marketplace add <span class="t">ayhid/mac-cleanup</span></code>
+      <button type="button" class="copy" aria-label="Copy step 1, the add marketplace command">Copy step 1</button>
+      <a href="#install">All four steps</a>
+    </div>
+  </div>
+
+  <section class="wrap" aria-labelledby="plan-title">
+    <h2 id="plan-title">Your plan, line by line</h2>
+    <p class="intro">A scan writes a plan and changes nothing else. Claude walks you through it: caches and build folders are approved by group, personal files one at a time. These are the same blocks as the map above.</p>
+    <ul class="plan">
+      <li>
+        <label class="unit"><input type="checkbox" data-unit="safe"><span><b>Safe caches</b><small>Approved as a group</small></span></label>
+        <ul class="files">
+          <li data-item="dd" data-unit="safe" data-size="8"><i class="safe"></i><span><code>Xcode/DerivedData</code><span class="why">Rebuilt by Xcode</span></span><span class="size">8 GB</span></li>
+          <li data-item="npm" data-unit="safe" data-size="3"><i class="safe"></i><span><code>~/.npm/_cacache</code><span class="why">Downloaded again when needed</span></span><span class="size">3 GB</span></li>
+          <li data-item="pip" data-unit="safe" data-size="1"><i class="safe"></i><span><code>~/Library/Caches/pip</code><span class="why">Downloaded again when needed</span></span><span class="size">1 GB</span></li>
+        </ul>
+      </li>
+      <li>
+        <label class="unit"><input type="checkbox" data-unit="review"><span><b>Stale build folders</b><small>Review, then approve as a group</small></span></label>
+        <ul class="files">
+          <li data-item="target" data-unit="review" data-size="3"><i class="review"></i><span><code>~/code/parser/target</code><span class="why">Project untouched for months</span></span><span class="size">3 GB</span></li>
+          <li data-item="old" data-unit="review" data-size="2"><i class="review"></i><span><code>~/code/old-site/node_modules</code><span class="why">Project untouched for months</span></span><span class="size">2 GB</span></li>
+          <li data-item="side" data-unit="review" data-size="1" data-refuse="Skipped side-project: its git repo now has unpushed commits."><i class="review"></i><span><code>~/code/side-project/node_modules</code><span class="why">Project untouched for months</span></span><span class="size">1 GB</span></li>
+        </ul>
+      </li>
+      <li>
+        <label class="unit"><input type="checkbox" data-unit="rec"><span><b>A screen recording</b><small>Personal: approved on its own</small></span></label>
+        <ul class="files">
+          <li data-item="rec" data-unit="rec" data-size="3"><i class="personal"></i><span><code>~/Downloads/talk-recording.mov</code><span class="why">Old download</span></span><span class="size">3 GB</span></li>
+        </ul>
+      </li>
+      <li>
+        <label class="unit"><input type="checkbox" data-unit="iso"><span><b>A disk image</b><small>Personal: approved on its own</small></span></label>
+        <ul class="files">
+          <li data-item="iso" data-unit="iso" data-size="4"><i class="personal"></i><span><code>~/Downloads/ubuntu.iso</code><span class="why">Old download</span></span><span class="size">4 GB</span></li>
+        </ul>
+      </li>
+      <li>
+        <div class="unit"><span></span><span><b>Report only</b><small>Shown to you, never touched</small></span></div>
+        <ul class="files">
+          <li data-item="docker" data-size="22"><i class="report"></i><span><code>Docker.raw</code><span class="why">Docker's disk image</span></span><span class="size">22 GB</span></li>
+        </ul>
+      </li>
+    </ul>
+    <p>Example files and sizes. A real scan lists yours, and each item is checked again before it moves.</p>
+  </section>
+
+  <div class="stops" id="safety">
+    <div class="wrap">
+      <h2>Where the safety holds, and where it stops</h2>
+      <div class="cols">
+        <div>
+          <h3>Refused</h3>
+          <ul>
+            <li><code>Documents</code>, <code>Desktop</code>, <code>Pictures</code>, <code>Music</code> and photo or music libraries</li>
+            <li>iCloud Drive and other cloud folders, Mail, Messages</li>
+            <li><code>~/.ssh</code>, <code>~/.gnupg</code>, <code>~/.aws</code>, <code>~/.kube</code>, keychains and password manager data</li>
+            <li><code>.pem</code>, <code>.p12</code> and <code>.pfx</code> files in your own folders</li>
+            <li>Git repos with uncommitted, stashed or unpushed work</li>
+            <li><code>/System</code></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Not covered</h3>
+          <ul>
+            <li>A git repo at your home folder itself, such as a dotfiles repo, is not checked.</li>
+            <li>Other secret files, such as <code>.env</code>, are not recognised by name. Read personal entries before approving them.</li>
+            <li>Claude reads the scan results, including file paths and names, to explain them.</li>
+            <li>The command guard does not cover MCP servers or other plugins' tools.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="undo">
+        <h3>Some things cannot be undone</h3>
+        <p>Docker removals, <code>brew cleanup</code> and simulator deletion never pass through quarantine. Each one needs a second confirmation.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="install" id="install">
+    <div class="wrap">
+      <h2>Install it and run a scan</h2>
+      <p class="lead">mac-cleanup runs inside <a href="https://code.claude.com/docs/en/overview">Claude Code</a>, Anthropic's coding tool for the terminal, editor and desktop. Install that first, then enter these one at a time.</p>
+      <div class="warn">
+        <p><strong>Use a spare Claude Code session.</strong> For 12 hours after a mac-cleanup command, Claude's shell there runs only this plugin.</p>
+        <p>A scan can take several minutes. If macOS asks to read other apps' data, declining only skips those checks.</p>
+      </div>
+      <ol class="steps">
+        <li><div><code>/plugin marketplace add <span class="t">ayhid/mac-cleanup</span></code><span>Tells Claude Code where the plugin lives</span></div><button type="button" class="copy" aria-label="Copy the add marketplace command">Copy</button></li>
+        <li><div><code>/plugin install <span class="t">mac-cleanup@mac-cleanup</span></code><span>Installs it</span></div><button type="button" class="copy" aria-label="Copy the install command">Copy</button></li>
+        <li><div><code>/reload-plugins</code><span>Loads it into this session</span></div><button type="button" class="copy" aria-label="Copy the reload command">Copy</button></li>
+        <li><div><code>/mac-cleanup:scan dev</code><span>Writes a plan for developer files. Moves nothing.</span></div><button type="button" class="copy" aria-label="Copy the scan command">Copy</button></li>
+      </ol>
+    </div>
+  </div>
+
+  <section class="wrap" aria-labelledby="finds">
+    <h2 id="finds">What it finds</h2>
+    <dl>
+      <div><dt>Development</dt><dd>Build folders in stale projects, package manager caches, Homebrew and Docker leftovers, Xcode DerivedData, archives and simulators.</dd></div>
+      <div><dt>System</dt><dd>Caches and logs, data left behind by uninstalled apps, apps you have not opened for months.</dd></div>
+      <div><dt>Personal</dt><dd>Old downloads, large files, duplicates, ebooks, manga and 3D print files, with optional copy to a NAS.</dd></div>
+      <div><dt>Health</dt><dd>Disk usage and growth, local snapshots, login and background items.</dd></div>
+    </dl>
+  </section>
+
+  <section class="wrap" aria-labelledby="commands">
+    <h2 id="commands">Four commands</h2>
+    <dl>
+      <div><dt><code>/mac-cleanup:scan</code></dt><dd>Writes a plan. Add <code>dev</code>, <code>system</code>, <code>personal</code> or <code>health</code> to narrow it.</dd></div>
+      <div><dt><code>/mac-cleanup:clean</code></dt><dd>Walks through a plan, asks for approval and applies what you approved. Use <code>latest</code> for your last scan.</dd></div>
+      <div><dt><code>/mac-cleanup:quarantine</code></dt><dd>Lists, restores or purges what was moved. Purge keeps anything younger than 7 days by default.</dd></div>
+      <div><dt><code>/mac-cleanup:report</code></dt><dd>Disk usage, snapshots, growth, login and background items.</dd></div>
+    </dl>
+    <p class="req">Intel and Apple Silicon. Needs Claude Code and <code>/usr/bin/python3</code> from the Xcode Command Line Tools. Docker, Xcode, Homebrew and Mole are optional.</p>
+  </section>
+</main>
+
+<footer class="wrap">
+  MIT license, by <a href="https://github.com/ayhid">Ayoub Hidri</a>. Source, issues and documentation on <a href="https://github.com/ayhid/mac-cleanup">GitHub</a>.
+</footer>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var all = function (selector) { return Array.prototype.slice.call(document.querySelectorAll(selector)); };
+  var START_FREE = 19;
+  var blocks = all("#map i");
+  var boxes = all("input[data-unit]");
+
+  // The plan list is the one source of names and sizes; the map follows it.
+  var items = all(".files li").map(function (row) {
+    return {
+      id: row.dataset.item,
+      unit: row.dataset.unit,
+      size: Number(row.dataset.size),
+      name: row.querySelector("code").textContent,
+      refuse: row.dataset.refuse,
+      kind: row.querySelector("i").className,
+      row: row,
+      state: "plan", // plan, held or gone
+      old: false     // each move waits out its own 7 days, as in the tool
+    };
+  });
+  var byId = {};
+  items.forEach(function (item) { byId[item.id] = item; });
+
+  function gb(n) { return n + " GB"; }
+  function sum(list) { return list.reduce(function (n, item) { return n + item.size; }, 0); }
+  function inState(state) { return items.filter(function (item) { return item.state === state; }); }
+  function box(unit) { return boxes.filter(function (b) { return b.dataset.unit === unit; })[0]; }
+  function approved() {
+    return inState("plan").filter(function (item) { return item.unit && box(item.unit).checked; });
+  }
+  function say(text) { $("status").textContent = text; }
+
+  function render() {
+    var step = 0;
+    blocks.forEach(function (block) {
+      var item = byId[block.dataset.item];
+      if (!item) return;
+      var held = item.state === "held";
+      var gone = item.state === "gone";
+      var changed = block.classList.contains("held") !== held || block.classList.contains("gone") !== gone;
+      block.style.setProperty("--d", changed ? (step++ * 22) + "ms" : "0ms");
+      block.classList.toggle("held", held);
+      block.classList.toggle("gone", gone);
+      block.classList.toggle("on", item.state === "plan" && !!item.unit && box(item.unit).checked);
+    });
+    items.forEach(function (item) { item.row.dataset.state = item.state; });
+    boxes.forEach(function (b) {
+      b.disabled = !items.some(function (item) { return item.unit === b.dataset.unit && item.state === "plan"; });
+      if (b.disabled) b.checked = false;
+    });
+    var held = inState("held");
+    var chosen = approved();
+    var free = START_FREE + sum(inState("gone"));
+    $("free").textContent = gb(free);
+    $("keyFree").textContent = gb(free);
+    $("keyHeld").textContent = gb(sum(held));
+    var left = {};
+    all("[data-total]").forEach(function (total) {
+      var kind = total.dataset.total;
+      left[kind] = sum(inState("plan").filter(function (item) { return item.kind === kind; }));
+      total.textContent = gb(left[kind]);
+    });
+    $("map").setAttribute("aria-label", "Example 256 GB disk as 256 blocks. " + gb(left.safe) + " safe caches, " + gb(left.review) +
+      " to review, " + gb(left.personal) + " of personal files, " + gb(left.report) + " report only, " + gb(sum(held)) +
+      " in quarantine, " + gb(free) + " free, 190 GB not in the plan. The same items are listed under Your plan, line by line.");
+    $("move").textContent = chosen.length ? "Move " + gb(sum(chosen)) + " to quarantine" : "Move to quarantine";
+    $("move").disabled = chosen.length === 0;
+    $("safe").disabled = box("safe").disabled || box("safe").checked;
+    $("restore").disabled = held.length === 0;
+    $("wait").disabled = !held.some(function (item) { return !item.old; });
+    $("purge").disabled = !held.some(function (item) { return item.old; });
+  }
+
+  function announceApproval() {
+    render();
+    var chosen = approved();
+    say(chosen.length ? gb(sum(chosen)) + " approved. Nothing has moved yet." : "Nothing approved yet, so nothing moves.");
+  }
+
+  boxes.forEach(function (b) { b.addEventListener("change", announceApproval); });
+
+  $("safe").addEventListener("click", function () {
+    box("safe").checked = true;
+    announceApproval();
+    $("move").focus();
+  });
+
+  $("move").addEventListener("click", function () {
+    var refused = [], moved = 0;
+    approved().forEach(function (item) {
+      if (item.refuse) {
+        refused.push(item.refuse);
+        return;
+      }
+      item.state = "held";
+      item.old = false;
+      moved += item.size;
+    });
+    boxes.forEach(function (b) { b.checked = false; });
+    var message = moved ? gb(moved) + " moved, not deleted. Free space is unchanged." : "Nothing moved.";
+    say(refused.concat(message).join(" "));
+    render();
+    if (moved) $("restore").focus();
+  });
+
+  $("restore").addEventListener("click", function () {
+    inState("held").forEach(function (item) { item.state = "plan"; item.old = false; });
+    say("Restored to where it was.");
+    render();
+    $("reset").focus();
+  });
+
+  $("wait").addEventListener("click", function () {
+    inState("held").forEach(function (item) { item.old = true; });
+    say("Seven days later. You can purge now, or still restore.");
+    render();
+    $("purge").focus();
+  });
+
+  $("purge").addEventListener("click", function () {
+    var due = inState("held").filter(function (item) { return item.old; });
+    due.forEach(function (item) { item.state = "gone"; });
+    say("Purged " + gb(sum(due)) + ". This cannot be undone." + (inState("held").length ? " Newer items are kept." : ""));
+    render();
+    $("reset").focus();
+  });
+
+  $("reset").addEventListener("click", function () {
+    items.forEach(function (item) { item.state = "plan"; item.old = false; });
+    boxes.forEach(function (b) { b.checked = false; });
+    say("Nothing approved yet, so nothing moves.");
+    render();
+  });
+
+  // Pointer shortcut on the map. The plan list is the keyboard and screen reader path.
+  var map = $("map");
+
+  function describe(block) {
+    var item = byId[block.dataset.item];
+    if (item) return item.name + ", " + gb(item.size);
+    return block.classList.contains("free") ? "Free space" : "Not in the plan";
+  }
+  function highlight(id) {
+    blocks.forEach(function (b) { b.classList.toggle("hot", !!id && b.dataset.item === id); });
+  }
+
+  map.addEventListener("pointerover", function (event) {
+    if (event.target === map) return;
+    highlight(event.target.dataset.item);
+    $("readout").textContent = describe(event.target);
+  });
+  map.addEventListener("pointerleave", function () {
+    highlight(null);
+    $("readout").textContent = "";
+  });
+  map.addEventListener("click", function (event) {
+    if (event.target === map) return;
+    var item = byId[event.target.dataset.item];
+    $("readout").textContent = describe(event.target);
+    if (!item) return say(describe(event.target) + ". Nothing to approve here.");
+    if (!item.unit) return say(item.name + " is report only: shown to you, never touched.");
+    if (item.state === "held") return say(item.name + " is in quarantine. Restore it, or purge it after 7 days.");
+    if (item.state === "gone") return say(item.name + " was purged.");
+    box(item.unit).checked = !box(item.unit).checked;
+    announceApproval();
+  });
+
+  // One command per button: slash commands are entered one at a time.
+  all("button.copy").forEach(function (button) {
+    var label = button.textContent;
+    button.addEventListener("click", function () {
+      var done = function (text) {
+        button.textContent = text;
+        setTimeout(function () { button.textContent = label; }, 2000);
+      };
+      var code = button.parentNode.querySelector("code");
+      // Where the command is hidden, a failed copy goes to the full list instead.
+      var fail = function () {
+        if (!code.offsetParent) location.hash = "install";
+        done("Select it");
+      };
+      if (!navigator.clipboard) return fail();
+      navigator.clipboard.writeText(code.textContent).then(
+        function () { done("Copied"); },
+        fail);
+    });
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
