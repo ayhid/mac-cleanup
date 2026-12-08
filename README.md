@@ -22,7 +22,7 @@ Intel (`x86_64`) and Apple Silicon (`arm64`). The architecture, macOS version an
 | `/mac-cleanup:report` | Disk usage, purgeable space, snapshots, growth, login and background items. |
 | `/mac-cleanup:quarantine [list\|restore\|purge]` | Manages quarantined files. |
 
-The same script works from a terminal: `scripts/mac-cleanup --help`. Every scan accepts `--json`, `--dry-run` (write no plan) and `--scanner <name>`.
+A full scan reads many files and can take several minutes, mostly in Mole and in large project folders. The same script works from a terminal: `scripts/mac-cleanup --help`. Every scan accepts `--json`, `--dry-run` (write no plan) and `--scanner <name>`.
 
 ## What it looks at
 

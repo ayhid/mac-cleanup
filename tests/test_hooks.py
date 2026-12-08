@@ -89,6 +89,24 @@ class GuardTest(HookCase):
                         "ls | xargs -I {} rm {}", "ls | xargs -n 1 rm"):
             self.assertIsNotNone(self.denied(command), command)
 
+    def test_secrets_cannot_be_read_after_cd(self):
+        self.start_cleanup()
+        self.make(".ssh/id_ed25519")
+        os.symlink(self.path(".ssh"), self.path("keys"))
+        for command in ("cd ~/.ssh && cat id_ed25519", "cd .ssh; cat id_ed25519",
+                        "pushd keys && head id_ed25519"):
+            self.assertIsNotNone(self.denied(command), command)
+        self.assertIsNotNone(self.denied("cat id_ed25519", cwd=self.path(".ssh")))
+
+    def test_wrapper_options_do_not_hide_the_program(self):
+        self.start_cleanup()
+        for command in ("caffeinate -s rm file", "nice -n 5 rm file", "env -u HOME rm file",
+                        "env -S 'rm file'", "xargs -s rm file", "timeout -k 5 10 rm file",
+                        "time -p rm file"):
+            self.assertIsNotNone(self.denied(command), command)
+        for command in ("xargs -n 1 echo", "caffeinate -s make", "nice -n 5 ls"):
+            self.assertIsNone(self.denied(command), command)
+
     def test_file_tools(self):
         self.start_cleanup()
         self.assertIsNotNone(self.denied(tool="Read", tool_input={"file_path": "~/.ssh/config"}))

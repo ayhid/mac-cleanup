@@ -107,22 +107,34 @@ def segments(command):
         yield words, targets
 
 
-# Wrapper options whose value is a separate word (xargs -I {} rm {}).
-OPTIONS_WITH_VALUE = ("-I", "-J", "-L", "-n", "-P", "-s", "-E", "-R", "-S", "-u", "-d")
+# Per wrapper: options whose value is a separate word (xargs -I {} rm {}).
+# The same letter is a plain switch elsewhere (caffeinate -s), so no shared list.
+OPTIONS_WITH_VALUE = {
+    "xargs": ("-I", "-J", "-L", "-n", "-P", "-s", "-E", "-R", "-S", "-d"),
+    "env": ("-u", "-P", "-C"),
+    "nice": ("-n",),
+    "timeout": ("-s", "-k"),
+    "exec": ("-a",),
+    "caffeinate": ("-t", "-w"),
+}
 
 
 def program_of(words):
     """Skip assignments and wrapper commands; return (name, remaining words)."""
-    index, wrapped = 0, False
+    index, wrapper = 0, None
     while index < len(words):
         word = words[index]
         name = os.path.basename(word)
-        if wrapped and word in OPTIONS_WITH_VALUE:
-            index += 2
-        elif re.match(r"^[A-Za-z_]\w*=", word) or (wrapped and re.match(r"^(-.*|\d+[smhd]?)$", word)):
+        if wrapper == "env" and word == "-S":
+            return "eval", words[index + 1:]  # env -S runs its value as a command line
+        if word in OPTIONS_WITH_VALUE.get(wrapper, ()):
+            value = os.path.basename(words[index + 1]) if index + 1 < len(words) else ""
+            # Fail closed: never skip over something that could be the real program.
+            index += 1 if value in DELETERS + SHELLS + ("sudo",) else 2
+        elif re.match(r"^[A-Za-z_]\w*=", word) or (wrapper and re.match(r"^(-.*|\d+[smhd]?)$", word)):
             index += 1
         elif name in WRAPPERS:
-            wrapped = True
+            wrapper = name
             index += 1
         else:
             return name, words[index + 1:]
@@ -199,7 +211,12 @@ def inspect(command, cwd, deny, home, depth=0):
         mutates = name in MUTATORS or (name == "sed" and any(a.startswith("-i") for a in args))
         if name in ("cd", "pushd"):
             cwd = _resolve(args[-1] if args else "~", cwd, home, bare=True) or cwd
+            if deny.touches(cwd) == "secret":
+                return "%s is on the denylist" % cwd
             continue
+        # Any command run among secrets can read them by bare name.
+        if words and deny.touches(cwd) == "secret":
+            return "the working directory %s is on the denylist" % cwd
         for token in args + targets:
             # For a command that changes files, every plain word may name one.
             path = _resolve(token, cwd, home, bare=mutates or token in targets)
